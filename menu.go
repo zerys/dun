@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -552,7 +553,7 @@ func statusLine(st *State) {
 	}
 }
 
-func menu(st *State) {
+func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
 	for {
 		fmt.Print("\033[H\033[2J")
 		fmt.Printf("════════════════ dun %s ════════════════\n", version)
@@ -581,9 +582,25 @@ func menu(st *State) {
  20. 全部卸载
 ────────────────────────────────────────────
  21. 出站分流：WARP、落地代理
-  0. 退出
 `)
-		switch ask("请选择", "") {
+		fmt.Printf(" 22. Cloudflare NAT 回源管理 %s\n  0. 退出\n", natOriginMenuBadge(nat.read(st).Label))
+		choice := ask("请选择", "")
+		switch choice {
+		case "0", "q":
+			return
+		case "22":
+			nat.run(st)
+			continue
+		}
+		if n, err := strconv.Atoi(choice); err != nil || n < 1 || n > 21 || strconv.Itoa(n) != choice {
+			continue
+		}
+		// 仅进入菜单或管理 NAT 时沿用现有配置；选原有功能时才执行原版初始化。
+		if initialize != nil {
+			st = initialize()
+			initialize = nil
+		}
+		switch choice {
 		case "1":
 			installReality(st)
 			showLinks(st)
@@ -634,10 +651,6 @@ func menu(st *State) {
 			uninstallAll(st)
 		case "21":
 			routeMenu(st)
-			continue
-		case "0", "q":
-			return
-		default:
 			continue
 		}
 		pause()

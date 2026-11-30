@@ -155,10 +155,12 @@ func main() {
 	if initSys == "" {
 		die("没找到 systemd 或 OpenRC，这个系统用不了")
 	}
+	if args[0] == "" {
+		menu(loadState(), firstSetup, newNATOriginMenuUI())
+		return
+	}
 	st := firstSetup()
 	switch args[0] {
-	case "":
-		menu(st)
 	case "apply": // 升级后由 dun upgrade 调用，配置同步在 firstSetup 里已经做了
 		if st.installed() {
 			svcDo("restart", svcWeb)

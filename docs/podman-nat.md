@@ -27,7 +27,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `1.1.5-podman.1` / `1.1.5-podman.2` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.3 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.3)
+从上游 `1.1.5` 或定制版 `.1` 至 `.3` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.4 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.4)
 
 ```sh
 (
@@ -39,7 +39,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.3
+  tag=v1.1.5-podman.4
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
@@ -59,7 +59,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
     cp -p -- "$dropin" "$backup/"
   fi
   systemctl cat dun.service > "$backup/dun.service.txt"
-  printf '原版备份目录 %s\n' "$backup"
+  printf '升级前备份目录 %s\n' "$backup"
 
   staged=$(mktemp /usr/local/bin/.dun-podman.XXXXXX)
   trap 'rm -f -- "$staged" "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
@@ -72,13 +72,29 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 )
 ```
 
-替换后，先重启 `dun.service`，让运行中的监听器载入新版本。已有 `nat-origin.env` 和 systemd drop-in 可以保留。这个过程沿用节点、sing-box 与订阅配置。
+替换后重启 `dun.service`，让运行中的监听器载入新版本。若提示运行中的进程和已安装的二进制不一致，先完成这次重启再检查。这个过程沿用节点、sing-box 与订阅配置。
 
 ```sh
 systemctl restart dun.service
 /usr/local/bin/dun version
 systemctl is-active dun.service dun-sb.service
 ```
+
+**`.3` 已启用 NAT 回源时**，保留 `/etc/dun/nat-origin.env`、systemd drop-in 和 `/etc/dun/nat-origin/` 中的证书、密钥与 `automation.json`。重启后直接查看状态及健康检查，继续使用现有 Cloudflare 规则。要只回退菜单版本，可用此次备份中的 `.3` 二进制，按上面的方式放到暂存文件再替换，并重启 `dun.service`。
+
+## 交互式管理
+
+以 root 身份运行 `dun`，进入主菜单 `22. Cloudflare NAT 回源管理`。入口旁的「已启用」「未启用」或「配置异常」来自本地配置。二级菜单显示 WS 域名、配置的 NAT 网关、证书状态和到期时间，以及当前菜单会话内最近一次健康检查结果。回源 SSL 模式以主动检查结果为准。初次进入时，健康检查和回源模式可能显示尚未确认。
+
+| 选项 | 操作 | 对应命令 |
+| --- | --- | --- |
+| 1 | 确认监听器实际看到的 TCP 对端后启用 | `dun nat-origin setup --gateway IP` |
+| 2 | 检查状态及回源健康 | `dun nat-origin status` |
+| 3 | 确认后轮换回源认证密钥 | `dun nat-origin rotate` |
+| 4 | 确认后停用并恢复配置 | `dun nat-origin disable` |
+| 5 | 返回主菜单 | |
+
+打开菜单只读取本地状态。需要检查 Cloudflare 规则、HTTPS 回源和 WebSocket 时，选择「查看状态及健康检查」。首次启用前先按部署前检查观察实际 TCP 对端。若菜单列出默认路由网关，仅用作比对。启用、轮换和停用期间，WS 连接可能短暂中断。
 
 ## 自动配置
 
@@ -92,11 +108,13 @@ systemctl is-active dun.service dun-sb.service
 
 `status` 会诊断目标区域、Origin CA 和规则的读取权限。未能直接认定的 `404/10003` 会通过同一区域、同一阶段的版本查询复核。确认缺少规则集时，`status` 会报告，`setup` 会自动初始化。若复核也失败，错误会分别显示入口和版本查询的 HTTP 状态及可安全显示的原因。 [Cloudflare 规则集版本 API](https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/#list-all-versions-of-a-ruleset)
 
-先复用现有的区域限定 Token。自动配置使用 `Zone → Zone → Read` 读取目标区域，使用 `Config Rules → Edit` 修改主机级 SSL，使用 `Transform Rules → Edit` 管理认证头，以及 `SSL and Certificates → Edit` 签发和撤销 Origin CA 证书。原版用来安装节点的 `DNS → Edit` 和 `Origin Rules → Edit` 不参与本次自动配置。按 API 实际提示补齐缺失的权限，写入权限由 `setup` 的实际操作验证。
+先复用现有的区域限定 Token。自动配置使用 `Zone → Zone → Read` 读取目标区域，使用 `Config Rules → Edit` 修改主机级 SSL，使用 `Transform Rules → Edit` 管理认证头，以及 `SSL and Certificates → Edit` 签发和撤销 Origin CA 证书。原版用来安装节点的 `DNS → Edit` 和 `Origin Rules → Edit` 不参与本次自动配置。菜单使用同一组权限，保留现有 Token 的授权范围，按 API 实际提示补齐缺失权限。写入权限由 `setup` 的实际操作验证。
 
 `setup` 备份本地文件和涉及的 Cloudflare 规则，生成独立密钥及证书所需的私钥和 CSR，并在需要时为当前 WS 主机申请 Origin CA 证书。它只重启 `dun.service`，先验证本地 HTTPS 和证书，再设置并回读主机级 Full (strict)，然后启用会覆盖客户端同名头的认证规则。完成前会经 Cloudflare 测试 HTTPS 和 WebSocket `101`。Origin Rule、代理 DNS 和全区 SSL 设置沿用原有配置。切换期间 WS 连接可能短暂中断。
 
-对同一个 TCP 对端重复执行 `setup` 会复核现有部署。自动签发的 Origin CA 证书有效期为 365 天，由管理员安排更新。使用原节点完成一次真实连接和流量测试，并复测订阅、Reality、AnyTLS 和两个服务的状态。WebSocket `101` 验证了升级过程，节点认证和实际传输由原客户端验证。
+对同一个 TCP 对端重复执行 `setup` 会复核现有部署。自动签发的 Origin CA 证书有效期为 365 天，由管理员安排更新。密钥轮换只更换认证请求头的密钥，证书仍按菜单显示的到期时间管理。
+
+实机上的 `.3` 已验证认证规则、TLS 和 WebSocket `101`。完整验收还要用原客户端验证节点认证和实际流量，检查浏览器访问情况，并复测订阅、Reality、AnyTLS 和两个服务的状态。Origin CA 签发实测曾返回 `HTTP 401 / 1016`，重试成功，原因未确认。若再次出现，按输出核对已保存的 Token、目标区域和 `SSL and Certificates → Edit`。
 
 ### 自动轮换和回滚
 
@@ -110,7 +128,7 @@ systemctl is-active dun.service dun-sb.service
 /usr/local/bin/dun nat-origin disable
 ```
 
-`disable` 先关闭本次管理的认证头，恢复目标主机有关的规则及本地文件，再重启 dun。一开始就有的空环境文件和标准 drop-in 会按原样恢复。若故障使恢复无法完成，`/etc/dun/nat-origin/automation.json` 会保留，可以在解决报错后再次执行 `disable`。中断的轮换也可用 `rotate` 恢复。事务备份可能含有私密内容，保留其 `0600` 权限，避免直接展示或分享。若还要降级二进制，先完成 `disable`，再用下载时备份的二进制替换。
+`disable` 先关闭本次管理的认证头，恢复目标主机有关的规则及本地文件，再重启 dun。一开始就有的空环境文件和标准 drop-in 会按原样恢复。若故障使恢复无法完成，`/etc/dun/nat-origin/automation.json` 会保留，可以在解决报错后再次执行 `disable`。中断的轮换也可用 `rotate` 恢复。事务备份可能含有私密内容，保留其 `0600` 权限，避免直接展示或分享。降级到上游版本前，先完成 `disable`，再用下载时备份的二进制替换。
 
 启用兼容模式时，定制版会拦截已知会改写回源规则或二进制的操作，包括重新应用 WS 端口、移除或安装 WS、迁移 Cloudflare 区域及 dun 自升级。需要调整时，先停用 NAT 回源，完成调整并重新确认实际 TCP 对端后再启用。上游安装脚本独立于定制版，执行后可能覆盖定制版。`dun update` 更新的是 sing-box。
 

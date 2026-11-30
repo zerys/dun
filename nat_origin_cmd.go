@@ -31,6 +31,11 @@ type natOriginJournal struct {
 	Rotation      *natOriginLocalSnapshot `json:",omitempty"`
 }
 
+func hasNATOriginWS(st *State) bool {
+	return st != nil && st.WS != nil && st.Zone != nil && st.WS.Host != "" && st.Zone.ID != "" &&
+		st.WS.Port >= 1 && st.WS.Port <= 65535 && st.WS.PubPort >= 1 && st.WS.PubPort <= 65535
+}
+
 func natOriginCommand(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		fmt.Println("dun nat-origin status | setup --gateway <实际观测的 TCP 对端 IP> | rotate | disable")
@@ -75,7 +80,7 @@ func natOriginCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	if st.WS == nil || st.Zone == nil || st.WS.Host == "" || st.Zone.ID == "" || st.WS.Port < 1 || st.WS.Port > 65535 || st.WS.PubPort < 1 || st.WS.PubPort > 65535 {
+	if !hasNATOriginWS(st) {
 		return errors.New("未找到完整的 CF WS 配置")
 	}
 	if j != nil && (j.Host != st.WS.Host || j.Zone != st.Zone.ID) {
