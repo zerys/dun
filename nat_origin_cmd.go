@@ -112,9 +112,15 @@ func natOriginCommand(args []string) error {
 			if existing != nil && existing.Token != "" {
 				fmt.Println("发现手动配置的 NAT 回源")
 			}
-			_, err := natCFPreflight(c, st)
+			plan, err := natCFPreflight(c, st)
 			if err == nil {
 				fmt.Println("Cloudflare 读取检查通过，写入权限将在实际配置时确认")
+				if plan.missingConfig {
+					fmt.Println("目标区域的 Configuration Rules 规则集尚未创建，setup 会自动初始化")
+				}
+				if plan.missingTransform {
+					fmt.Println("目标区域的请求头转换规则集尚未创建，setup 会自动初始化")
+				}
 			}
 			return err
 		}

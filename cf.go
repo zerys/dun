@@ -23,9 +23,10 @@ type CF struct {
 }
 
 type cfEnv struct {
-	Success bool            `json:"success"`
-	Errors  []cfErr         `json:"errors"`
-	Result  json.RawMessage `json:"result"`
+	Success    bool            `json:"success"`
+	Errors     []cfErr         `json:"errors"`
+	Result     json.RawMessage `json:"result"`
+	ResultInfo json.RawMessage `json:"result_info"`
 }
 
 // error_chain 里才是具体原因，比如 6003 只说请求头不对，6103 才说是 Key 的格式不对
@@ -52,6 +53,10 @@ func (e *cfHTTPDecodeError) Error() string {
 var httpc = &http.Client{Timeout: 30 * time.Second}
 
 func (c *CF) do(method, path string, body any, out any) error {
+	return c.doWithResultInfo(method, path, body, out, nil)
+}
+
+func (c *CF) doWithResultInfo(method, path string, body, out any, resultInfo *json.RawMessage) error {
 	var rd *bytes.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -100,6 +105,9 @@ func (c *CF) do(method, path string, body any, out any) error {
 			msg += "。" + h
 		}
 		return &cfAPIError{status: resp.StatusCode, message: msg, details: env.Errors}
+	}
+	if resultInfo != nil {
+		*resultInfo = env.ResultInfo
 	}
 	if out != nil && len(env.Result) > 0 {
 		return json.Unmarshal(env.Result, out)

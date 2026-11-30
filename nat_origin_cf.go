@@ -36,8 +36,16 @@ type natCFRule struct {
 
 func (r *natCFRule) active() bool { return r != nil && (r.Enabled == nil || *r.Enabled) }
 
+type natCFRulesetIdentity struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	Phase string `json:"phase"`
+}
+
 type natCFRuleset struct {
 	ID    string       `json:"id"`
+	Kind  string       `json:"kind,omitempty"`
+	Phase string       `json:"phase,omitempty"`
 	Rules []*natCFRule `json:"rules"`
 }
 
@@ -47,6 +55,8 @@ type natCFPlan struct {
 	Host   string     `json:"host"`
 	SSL    *natCFRule `json:"ssl,omitempty"`
 	Header *natCFRule `json:"header,omitempty"`
+
+	missingConfig, missingTransform bool
 }
 
 func (p *natCFPlan) HasActiveHeader() bool { return p.Header.active() }
@@ -74,6 +84,7 @@ func natCFPreflight(c *CF, st *State) (*natCFPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.missingConfig = config.ID == ""
 	if p.SSL, err = p.sslRule(config); err != nil {
 		return nil, err
 	}
@@ -84,6 +95,7 @@ func natCFPreflight(c *CF, st *State) (*natCFPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	p.missingTransform = transform.ID == ""
 	p.Header, err = p.headerRule(transform)
 	if err != nil {
 		return nil, err
@@ -144,22 +156,107 @@ func natCFRulePermission(phase string) string {
 
 func (p *natCFPlan) readRuleset(c *CF, phase string) (*natCFRuleset, error) {
 	var rs natCFRuleset
-	err := c.do(http.MethodGet, p.zonePath()+"/rulesets/phases/"+phase+"/entrypoint", nil, &rs)
+	entrypoint := p.zonePath() + "/rulesets/phases/" + phase + "/entrypoint"
+	err := c.do(http.MethodGet, entrypoint, nil, &rs)
 	if natCFMissingRuleset(err, phase) {
 		return &rs, nil
+	}
+	if natCFCanCheckRulesetVersions(err) {
+		return p.readRulesetFromVersions(c, phase, entrypoint, err)
 	}
 	if err != nil {
 		return nil, natCFError(err, "读取规则集 "+phase, natCFRulePermission(phase))
 	}
+	if err := rs.validate(); err != nil {
+		return nil, err
+	}
+	return &rs, nil
+}
+
+func (rs *natCFRuleset) validate() error {
 	if !natCFID.MatchString(rs.ID) {
-		return nil, errors.New("Cloudflare 返回的规则集缺少有效 ID")
+		return errors.New("Cloudflare 返回的规则集缺少有效 ID")
 	}
 	for _, rule := range rs.Rules {
 		if rule == nil || !natCFID.MatchString(rule.ID) {
-			return nil, errors.New("Cloudflare 返回的规则缺少有效 ID")
+			return errors.New("Cloudflare 返回的规则缺少有效 ID")
 		}
 	}
+	return nil
+}
+
+func (p *natCFPlan) readRulesetFromVersions(c *CF, phase, entrypoint string, entrypointErr error) (*natCFRuleset, error) {
+	// The phase-specific versions endpoint explicitly returns [] when no entry point exists.
+	// https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/#list-all-versions-of-a-ruleset
+	var versions []natCFRulesetIdentity
+	var resultInfo json.RawMessage
+	permission := natCFRulePermission(phase)
+	op := "查询目标阶段规则集版本 " + phase
+	if err := c.doWithResultInfo(http.MethodGet, entrypoint+"/versions", nil, &versions, &resultInfo); err != nil {
+		return nil, errors.Join(natCFError(entrypointErr, "读取规则集 "+phase, permission), natCFError(err, op, permission))
+	}
+	if versions == nil {
+		return nil, fmt.Errorf("%s未返回有效的版本列表，无法确认规则集是否存在", op)
+	}
+	if len(versions) == 0 {
+		var page struct {
+			Cursors struct {
+				Before string `json:"before"`
+				After  string `json:"after"`
+			} `json:"cursors"`
+			Count int `json:"count"`
+			Total int `json:"total_count"`
+			Pages int `json:"total_pages"`
+			Page  int `json:"page"`
+		}
+		if (len(resultInfo) != 0 && json.Unmarshal(resultInfo, &page) != nil) || page.Cursors.Before != "" || page.Cursors.After != "" || page.Count != 0 || page.Total != 0 || page.Pages < 0 || page.Pages > 1 || page.Page < 0 || page.Page > 1 {
+			return nil, fmt.Errorf("%s返回的空列表包含不完整的分页信息，无法确认规则集是否存在", op)
+		}
+		return &natCFRuleset{}, nil
+	}
+	id := versions[0].ID
+	for _, version := range versions {
+		if version.ID != id || !natCFID.MatchString(version.ID) || version.Kind != "zone" || version.Phase != phase {
+			return nil, fmt.Errorf("%s与目标区域和阶段不匹配，无法安全确认规则集", op)
+		}
+	}
+	var rs natCFRuleset
+	if err := c.do(http.MethodGet, p.zonePath()+"/rulesets/"+id, nil, &rs); err != nil {
+		return nil, natCFError(err, "按 ID 读取已存在的规则集 "+phase, permission)
+	}
+	if rs.ID != id || rs.Kind != "zone" || rs.Phase != phase || rs.Rules == nil {
+		return nil, fmt.Errorf("按 ID 读取的规则集与目标阶段不匹配或缺少完整规则列表 (%s)", phase)
+	}
+	if err := rs.validate(); err != nil {
+		return nil, err
+	}
 	return &rs, nil
+}
+
+func natCFCanCheckRulesetVersions(err error) bool {
+	var e *cfAPIError
+	if !errors.As(err, &e) || e.status != http.StatusNotFound {
+		return false
+	}
+	hasRulesetCode := false
+	var eligible func([]cfErr) bool
+	eligible = func(details []cfErr) bool {
+		for _, detail := range details {
+			if detail.Code != 0 && detail.Code != 10003 {
+				return false
+			}
+			switch natCFDetailMessage(detail) {
+			case "authentication error", "authorization error", "permission denied", "access denied", "forbidden", "not authorized", "not permitted", "invalid access token", "invalid zone identifier", "unknown zone", "zone not found":
+				return false
+			}
+			hasRulesetCode = hasRulesetCode || detail.Code == 10003
+			if !eligible(detail.Chain) {
+				return false
+			}
+		}
+		return true
+	}
+	return eligible(e.details) && hasRulesetCode
 }
 
 func natCFMissingRuleset(err error, phase string) bool {

@@ -79,6 +79,8 @@ jobs:
 
           使用 \`dun nat-origin status\` 检查已保存的 Cloudflare 凭据，再用 \`dun nat-origin setup --gateway <实际观测的 TCP 对端 IP>\` 为现有 WS 节点自动配置证书、systemd 和主机级 Cloudflare 规则。提供密钥轮换和回滚命令。
 
+          规则集入口返回不明确的 HTTP 404 / 10003 时，新增同阶段版本查询。status 只读确认缺失，setup 自动初始化首次部署所需的规则集。
+
           CF WS NAT 回源认证默认关闭。启用后，CF WS 监听器使用 HTTPS，Cloudflare 须为该主机名配置 Full (strict) 回源。NAT 回退校验指定网关、请求主机名及独立回源密钥，并保留原有的 Cloudflare IP 放行。若密钥泄露，能经过该网关的请求可重放，须轮换密钥。
 
           [配置、部署、验证与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/podman-nat.md)

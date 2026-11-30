@@ -8,7 +8,7 @@
 
 `dun nat-origin status` 检查现有 Cloudflare 凭据和配置。确认 WS 监听器实际看到的 TCP 对端后，用 `dun nat-origin setup --gateway <对端 IP>` 完成证书、systemd 和 Cloudflare 规则配置。已有节点沿用原来的配置。
 
-- [v1.1.5-podman.2 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.2) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.2/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.2/SHA256SUMS)
+- [v1.1.5-podman.3 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.3) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.3/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.3/SHA256SUMS)
 - [自动部署、验证与回滚](docs/podman-nat.md#自动配置)
 
 定制版通过 Fork 的指定版本更新。启用 NAT 回源后，定制版会拦截 `dun upgrade` 等可能覆盖二进制或恢复 Flexible 的操作。上游安装脚本可能绕过这些检查，使用后会覆盖定制版。

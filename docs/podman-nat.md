@@ -27,7 +27,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `1.1.5-podman.1` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.2 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.2)
+从上游 `1.1.5` 或定制版 `1.1.5-podman.1` / `1.1.5-podman.2` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.3 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.3)
 
 ```sh
 (
@@ -39,7 +39,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.2
+  tag=v1.1.5-podman.3
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
@@ -90,7 +90,9 @@ systemctl is-active dun.service dun-sb.service
 /usr/local/bin/dun nat-origin status
 ```
 
-`status` 会诊断目标区域、Origin CA 和规则的读取权限。Cloudflare GET 成功后，具体的写入权限仍通过实际操作验证。若 API 拒绝，按输出中的 HTTP 状态、经过脱敏的 Cloudflare 错误和所涉权限检查现有 Token，包含当前区域的资源范围。只有确实缺失的权限需要补齐。不存在的规则入口和权限拒绝会分别报告。
+`status` 会诊断目标区域、Origin CA 和规则的读取权限。未能直接认定的 `404/10003` 会通过同一区域、同一阶段的版本查询复核。确认缺少规则集时，`status` 会报告，`setup` 会自动初始化。若复核也失败，错误会分别显示入口和版本查询的 HTTP 状态及可安全显示的原因。 [Cloudflare 规则集版本 API](https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/#list-all-versions-of-a-ruleset)
+
+先复用现有的区域限定 Token。自动配置使用 `Zone → Zone → Read` 读取目标区域，使用 `Config Rules → Edit` 修改主机级 SSL，使用 `Transform Rules → Edit` 管理认证头，以及 `SSL and Certificates → Edit` 签发和撤销 Origin CA 证书。原版用来安装节点的 `DNS → Edit` 和 `Origin Rules → Edit` 不参与本次自动配置。按 API 实际提示补齐缺失的权限，写入权限由 `setup` 的实际操作验证。
 
 `setup` 备份本地文件和涉及的 Cloudflare 规则，生成独立密钥及证书所需的私钥和 CSR，并在需要时为当前 WS 主机申请 Origin CA 证书。它只重启 `dun.service`，先验证本地 HTTPS 和证书，再设置并回读主机级 Full (strict)，然后启用会覆盖客户端同名头的认证规则。完成前会经 Cloudflare 测试 HTTPS 和 WebSocket `101`。Origin Rule、代理 DNS 和全区 SSL 设置沿用原有配置。切换期间 WS 连接可能短暂中断。
 
