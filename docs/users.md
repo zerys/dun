@@ -110,8 +110,8 @@ unset DUN_USER_API_TOKEN
 
 ## 升级与回滚
 
-从 `.4` 按发布指南校验并替换二进制后，重启 `dun.service`。默认账号和已有 NAT 回源继续沿用现有配置，无需重新安装节点或执行 `nat-origin setup`。 [升级步骤](podman-nat.md#下载校验和备份)
+首次安装 `.6` 时按发布指南校验并替换二进制，再重启 `dun.service`。已有用户、默认账号和 NAT 回源继续沿用现有配置。`.6` 及以上可通过主菜单 `19` 进行兼容的定制版更新和回滚。 [首次升级步骤](podman-nat.md#下载校验和备份) · [定制版自升级](upgrade.md)
 
 新增用户保存在 `/etc/dun/users.json`，API 摘要在 `/etc/dun/user-api.sha256`，配置事务使用 `/etc/dun/users-transaction.json`。把用户库和相关备份视为敏感文件，以 `0600` 保存，保留配置恢复需要的数据。不要把生成的 `sing-box.json` 当成用户库编辑。应用失败时，dun 尝试恢复上一份配置，若未完成请保留事务文件并检查服务状态。
 
-退回 `.4` 或更早版本前，在 `.5` 中停用远程管理 API，逐个删除新增用户，检查 sing-box 已应用撤销，再运行 `dun user check-downgrade`。确认通过后，才换回原版二进制并重启 `dun.service`。直接删除 `users.json` 或替换旧二进制可能让仍在 sing-box 运行配置中的凭据继续生效。保留需要的私密备份，重新启用旧用户数据时先核查已撤销账号。
+手工退回 `.4` 或更早版本前，在当前定制版中停用远程管理 API，逐个删除新增用户，检查 sing-box 已应用撤销，再运行 `dun user check-downgrade`。确认通过后，才换回原版二进制并重启 `dun.service`。直接删除 `users.json` 或替换旧二进制可能让仍在 sing-box 运行配置中的凭据继续生效。保留需要的私密备份，重新启用旧用户数据时先核查已撤销账号。

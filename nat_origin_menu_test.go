@@ -26,7 +26,7 @@ func TestMainMenuNATDispatchWithoutInitialization(t *testing.T) {
 			return nil
 		},
 	}
-	stdout, stderr := runNATMenuTest(t, "99\n22\n2\n5\n22\n0\n23\n11\nq\n", func() {
+	stdout, stderr := runNATMenuTest(t, "99\n19\n6\n22\n2\n5\n22\n0\n23\n11\nq\n", func() {
 		menu(&State{}, func() *State {
 			initializations++
 			return &State{}
@@ -47,6 +47,9 @@ func TestMainMenuNATDispatchWithoutInitialization(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "远程 API 管理") {
 		t.Fatal("option 23 did not open the user management submenu")
+	}
+	if !strings.Contains(stderr, "dun 定制版升级") || !strings.Contains(stderr, "更新至指定版本") {
+		t.Fatal("option 19 did not open the distribution upgrade submenu")
 	}
 }
 

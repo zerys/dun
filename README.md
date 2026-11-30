@@ -6,14 +6,14 @@
 
 兼容模式默认关闭。启用时，Cloudflare 须对该 WS 主机使用 **Full (strict)** HTTPS 回源。dun 保留原有 Cloudflare IP 校验，并允许同时匹配指定网关、WS 主机名和独立回源密钥的 HTTPS 请求。
 
-以 root 身份运行 `dun`，选择主菜单 `22. Cloudflare NAT 回源管理`。菜单提供启用、健康检查、密钥轮换和停用回滚。脚本仍可使用 `dun nat-origin`。从已启用的 `.3` 升级时，校验并替换二进制后只需重启 `dun.service`，直接沿用原有证书、密钥和 Cloudflare 规则。
+以 root 身份运行 `dun`，选择主菜单 `22. Cloudflare NAT 回源管理`。菜单提供启用、健康检查、密钥轮换和停用回滚。脚本仍可使用 `dun nat-origin`。
 
 运行 `dun` 后选择 `23. 用户管理`，可给现有入站添加独立账号、授权协议、设置有效期及获取专属订阅。也可用 `dun user` 管理。远程 HTTPS API 默认停用，由管理员通过菜单或 `dun api` 启用。
 
-- [v1.1.5-podman.5 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.5) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.5/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.5/SHA256SUMS)
-- [NAT 部署与升级](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
+- [v1.1.5-podman.6 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.6) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/SHA256SUMS) · [DUN-COMPAT.json](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/DUN-COMPAT.json)
+- [NAT 部署](docs/podman-nat.md) · [定制版自升级](docs/upgrade.md) · [用户管理和 HTTPS API](docs/users.md)
 
-定制版通过 Fork 的指定版本更新。启用 NAT 回源后，定制版会拦截 `dun upgrade` 等可能覆盖二进制或恢复 Flexible 的操作。上游安装脚本可能绕过这些检查，使用后会覆盖定制版。
+定制版从 `zerys/dun` 的 GitHub Releases 获取更新，包括 Podman 预发行版。主菜单 `19` 和 `dun upgrade` 提供检查、更新和回滚，兼容升级时可保持 NAT 回源启用。`dun update` 用于更新 sing-box。上游安装脚本会覆盖定制版。
 
 ## 上游功能
 
@@ -222,7 +222,7 @@ dun route rm 2
 | 10 / 11 | 改端口，重置密码和 UUID |
 | 12 | 卸载单个协议，顺带删掉它的解析和 CF 规则 |
 | 13 | 重启、停止、看日志 |
-| 14 / 19 | 更新 sing-box，更新 dun |
+| 14 / 19 | 更新 sing-box，管理定制版 dun 更新和回滚 |
 | 15 | 开 BBR |
 | 16 | IP 变了，同步解析 |
 | 17 | 更换节点域名，证书一起换 |
@@ -231,7 +231,6 @@ dun route rm 2
 | 21 | 出站分流：WARP、导入落地代理、分流规则、其他流量走哪、测出口 |
 | 22 | Cloudflare NAT 回源管理，查看状态、启用、轮换密钥及停用 |
 | 23 | 用户管理，维护独立节点、订阅、有效期及远程 HTTPS API |
-| 22 | Cloudflare NAT 回源管理，启用、检查、轮换密钥和停用回滚 |
 
 ## 常见问题
 
@@ -247,6 +246,7 @@ dun route rm 2
 | --- | --- |
 | Reality、AnyTLS 或 Hy2 | Zone → Read、DNS → Edit，用来选域名、写解析和完成证书的 DNS 验证 |
 | CF WS，包括菜单 4 的「三个一起装」 | 基础权限，再加 Origin Rules → Edit、Config Rules → Edit，分别用来设回源端口和子域名的 SSL 配置 |
+| CF WS 的 Podman/NAT 回源自动配置 | 保留现有 CF WS 权限，再加 **Transform Rules → Edit**（认证请求头）和 **SSL and Certificates → Edit**（Origin CA 证书） |
 
 CF WS 还需要域名后台「网络」里的 WebSockets 开关处于开启状态。可以手动打开，Token 无需额外的 Zone Settings 编辑权限。
 

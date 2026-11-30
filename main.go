@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"io"
 	mrand "math/rand/v2"
-	"net/http"
 	"os"
 	"runtime"
-	"time"
 )
 
 var version = "dev"
@@ -23,7 +21,7 @@ func usage() {
   dun cfip                     立即刷新优选 IP
   dun restart|stop|start|log
   dun update                   更新 sing-box
-  dun upgrade                  更新 dun 自己
+  dun upgrade help             检查、升级或回滚 dun 定制版
   dun nat-origin help          配置或检查 Cloudflare WS 的 Podman/NAT 回源
   dun user help                管理用户、到期时间、协议及独立订阅
   dun api help                 管理远程 HTTPS API
@@ -43,24 +41,6 @@ func usage() {
   dun route ls|rm <序号>|presets
   dun route final <出站|direct>  没匹配到规则的流量走哪
 `, version)
-}
-
-func download(u, dst string, mode os.FileMode) error {
-	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Get(u)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(f, resp.Body)
-	f.Close()
-	return err
 }
 
 // 把自己装到 /usr/local/bin/dun；先写临时文件再改名，正在运行的服务不受影响
@@ -140,6 +120,12 @@ func main() {
 		serve()
 		return
 	}
+	if args[0] == "upgrade" && (args[1] == "manifest" || args[1] == "help" || args[1] == "--help" || args[1] == "-h") {
+		if err := upgradeCommand(os.Args[2:]); err != nil {
+			die("%v", err)
+		}
+		return
+	}
 	if args[0] == "user" || args[0] == "api" {
 		switch args[1] {
 		case "", "help", "-h", "--help":
@@ -156,6 +142,13 @@ func main() {
 	}
 	if os.Geteuid() != 0 {
 		die("请用 root 运行")
+	}
+	if args[0] == "upgrade" {
+		initTTY()
+		if err := upgradeCommand(os.Args[2:]); err != nil {
+			die("%v", err)
+		}
+		return
 	}
 	if args[0] == "nat-origin" {
 		if err := natOriginCommand(os.Args[2:]); err != nil {
@@ -240,8 +233,6 @@ func main() {
 		svcLog(100, false)
 	case "update":
 		updateCore(st)
-	case "upgrade":
-		updateSelf()
 	case "renew":
 		if st.TLS == nil || st.Zone == nil {
 			die("没有用到证书的协议")

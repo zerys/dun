@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -427,53 +426,6 @@ func updateCore(st *State) {
 	ok("sing-box 已更新到 %s", latest)
 }
 
-func updateSelf() {
-	unlock, err := blockNATOriginChanges()
-	if err != nil {
-		warn("%v", err)
-		return
-	}
-	defer unlock()
-	latest := ghLatest(repo)
-	if latest == "" {
-		warn("拿不到 dun 的最新版本")
-		return
-	}
-	if latest == version && !confirm("已经是最新 "+version+"，还要重装？", false) {
-		return
-	}
-	u := fmt.Sprintf("https://github.com/%s/releases/download/v%s/dun-linux-%s", repo, latest, runtime.GOARCH)
-	if err := download(u, selfPath+".new", 0755); err != nil {
-		warn("下载失败：%v", err)
-		return
-	}
-	if out, err := runOut(selfPath+".new", "version"); err != nil || !strings.Contains(out, latest) {
-		os.Remove(selfPath + ".new")
-		warn("新版本跑不起来，没换")
-		return
-	}
-	configUnlock, err := lockDunConfig()
-	if err != nil {
-		warn("%v", err)
-		return
-	}
-	if err := checkUserDowngrade(loadState()); err != nil {
-		configUnlock()
-		os.Remove(selfPath + ".new")
-		warn("%v", err)
-		return
-	}
-	err = os.Rename(selfPath+".new", selfPath)
-	configUnlock()
-	if err != nil {
-		warn("无法替换 dun 二进制")
-		return
-	}
-	runTTY(selfPath, "apply")
-	ok("dun 已更新到 %s，重新输入 dun 打开", latest)
-	os.Exit(0)
-}
-
 func uninstallAll(st *State) {
 	unlock, err := blockNATOriginChanges()
 	if err != nil {
@@ -606,7 +558,7 @@ func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
  16. IP 变了：同步解析
  17. 更换节点域名
  18. 更换 Cloudflare 凭据 / 域名
- 19. 更新 dun
+ 19. 升级 / 回滚 dun 定制版
  20. 全部卸载
 ────────────────────────────────────────────
  21. 出站分流：WARP、落地代理
@@ -616,6 +568,11 @@ func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
 		switch choice {
 		case "0", "q":
 			return
+		case "19":
+			if upgradeMenu() {
+				return
+			}
+			continue
 		case "22":
 			nat.run(st)
 			continue
@@ -676,8 +633,6 @@ func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
 			showLinks(st)
 		case "18":
 			changeCF(st)
-		case "19":
-			updateSelf()
 		case "20":
 			uninstallAll(st)
 		case "21":

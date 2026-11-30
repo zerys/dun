@@ -43,7 +43,9 @@ jobs:
           test "$(./dun-linux-amd64 version)" = "dun $version"
           ./dun-linux-amd64 user help > /dev/null
           ./dun-linux-amd64 api help > /dev/null
-          sha256sum dun-linux-amd64 > SHA256SUMS
+          ./dun-linux-amd64 upgrade help > /dev/null
+          ./dun-linux-amd64 upgrade manifest > DUN-COMPAT.json
+          sha256sum dun-linux-amd64 DUN-COMPAT.json > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Save verified release files
         if: github.ref_type == 'tag'
@@ -53,6 +55,7 @@ jobs:
           path: |
             dist/dun-linux-amd64
             dist/SHA256SUMS
+            dist/DUN-COMPAT.json
           if-no-files-found: error
           overwrite: true
 
@@ -79,6 +82,10 @@ jobs:
           cat > release-notes.md <<EOF
           基于上游 ${GITHUB_REF_NAME%-podman.*}，提供 Linux amd64 构建。
 
+          菜单 19 和 dun upgrade 支持从 zerys/dun 读取定制预发行版、指定版本、备份、校验及安全回滚。兼容升级保留已启用的 NAT 和多用户配置，dun update 仍用于 sing-box。
+
+          [定制版升级与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
+
           主菜单 23 新增用户管理，并提供 dun user 和 dun api 命令。新增账号复用现有入站，拥有独立凭据、订阅和有效期。远程管理 API 默认停用，启用后复用 Cloudflare NAT HTTPS 回源链路。
 
           [多用户管理、HTTPS API 与升级回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/users.md)
@@ -91,5 +98,5 @@ jobs:
 
           [配置、部署、验证与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/podman-nat.md)
           EOF
-          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS DUN-COMPAT.json \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes-file release-notes.md

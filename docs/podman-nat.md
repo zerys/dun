@@ -25,9 +25,21 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 在切换前核对 Cloudflare DNS 已启用代理、Origin Rule 仍指向 `.ws.pub_port`，并用现有客户端验证 Reality、AnyTLS 和订阅。手动配置时也要记录目标主机原有的 SSL Configuration Rule 和请求头规则。保护含有密钥、节点链接或内部地址的记录。
 
+## Cloudflare API Token 怎么配？
+
+在 Cloudflare 的「用户 API 令牌」中创建或调整现有 Token。权限类别选 Zone，区域资源选「包含 → 特定区域」，只选节点使用的域名。
+
+| 安装内容 | 需要的权限 |
+| --- | --- |
+| Reality、AnyTLS 或 Hy2 | Zone → Read、DNS → Edit，用来选择域名、写 DNS 解析和完成证书的 DNS 验证 |
+| CF WS，包括菜单 4 的「三个一起装」 | 基础权限，再加 Origin Rules → Edit、Config Rules → Edit，用来设定回源端口和 WS 子域名的 SSL 配置 |
+| CF WS 的 Podman/NAT 回源自动配置 | 保留现有 CF WS 权限，再加 **Transform Rules → Edit**（管理回源认证请求头规则）和 **SSL and Certificates → Edit**（签发及撤销 Origin CA 回源证书） |
+
+已有 CF WS 节点运行 `nat-origin setup` 时，会用 `Zone → Read` 核对区域、用 `Config Rules → Edit` 配置主机级 SSL，并使用表中的两项新增权限。安装节点时使用的 DNS 和 Origin Rules 权限仍可保留。`nat-origin status` 只检查读取权限，写入权限由 `setup` 实际验证。CF WS 需要域名后台「网络」中的 WebSockets 开关处于开启状态，可手动打开。
+
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `.1` 至 `.4` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.5 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.5)
+从上游 `1.1.5` 或定制版 `.1` 至 `.5` 首次安装 `.6` 时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.6 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.6)
 
 ```sh
 (
@@ -39,18 +51,30 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.5
+  tag=v1.1.5-podman.6
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
-  trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
+  trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS" "$download_dir/DUN-COMPAT.json"; rmdir -- "$download_dir"' EXIT
   cd "$download_dir"
   curl -fsSL "$release/dun-linux-amd64" -o dun-linux-amd64
   curl -fsSL "$release/SHA256SUMS" -o SHA256SUMS
+  curl -fsSL "$release/DUN-COMPAT.json" -o DUN-COMPAT.json
   sha256sum --strict -c SHA256SUMS
+  test "$(sha256sum dun-linux-amd64 DUN-COMPAT.json)" = "$(cat SHA256SUMS)"
 
   backup=$(mktemp -d /root/dun-pre-podman.XXXXXX)
   cp -p -- /usr/local/bin/dun "$backup/dun"
   cp -p -- /etc/dun/state.json /etc/dun/sing-box.json "$backup/"
+  for file in /etc/dun/users.json /etc/dun/user-api.sha256 /etc/dun/cf.json /etc/dun/acme-account.key; do
+    if [ -f "$file" ]; then
+      cp -p -- "$file" "$backup/"
+    fi
+  done
+  for dir in /etc/dun/nat-origin /etc/dun/cert; do
+    if [ -d "$dir" ]; then
+      cp -pR -- "$dir" "$backup/"
+    fi
+  done
   if [ -f /etc/dun/nat-origin.env ]; then
     cp -p -- /etc/dun/nat-origin.env "$backup/"
   fi
@@ -62,11 +86,12 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   printf '升级前备份目录 %s\n' "$backup"
 
   staged=$(mktemp /usr/local/bin/.dun-podman.XXXXXX)
-  trap 'rm -f -- "$staged" "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
+  trap 'rm -f -- "$staged" "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS" "$download_dir/DUN-COMPAT.json"; rmdir -- "$download_dir"' EXIT
   cp -- dun-linux-amd64 "$staged"
   chown --reference=/usr/local/bin/dun "$staged"
   chmod --reference=/usr/local/bin/dun "$staged"
   test "$("$staged" version)" = "dun ${tag#v}"
+  test "$("$staged" upgrade manifest)" = "$(cat DUN-COMPAT.json)"
   printf '已校验版本 %s\n' "$("$staged" version)"
   mv -f -- "$staged" /usr/local/bin/dun
 )
@@ -80,7 +105,7 @@ systemctl restart dun.service
 systemctl is-active dun.service dun-sb.service
 ```
 
-**已启用 NAT 回源时**，保留 `/etc/dun/nat-origin.env`、systemd drop-in 和 `/etc/dun/nat-origin/` 中的证书、密钥与 `automation.json`。重启后直接查看状态及健康检查，继续使用现有 Cloudflare 规则。退回 `.4` 或更早版本前，先按用户管理指南停用远程管理 API、清理新增用户并核对运行配置。 [用户数据与回滚](users.md#升级与回滚)
+**已启用 NAT 回源时**，保留 `/etc/dun/nat-origin.env`、systemd drop-in 和 `/etc/dun/nat-origin/` 中的证书、密钥与 `automation.json`。重启后直接查看状态及健康检查，继续使用现有 Cloudflare 规则。`.6` 及以上可在主菜单 `19` 进行定制版自升级。 [定制版自升级](upgrade.md) · [用户数据与回滚](users.md#升级与回滚)
 
 ## 交互式管理
 
@@ -108,7 +133,7 @@ systemctl is-active dun.service dun-sb.service
 
 `status` 会诊断目标区域、Origin CA 和规则的读取权限。未能直接认定的 `404/10003` 会通过同一区域、同一阶段的版本查询复核。确认缺少规则集时，`status` 会报告，`setup` 会自动初始化。若复核也失败，错误会分别显示入口和版本查询的 HTTP 状态及可安全显示的原因。 [Cloudflare 规则集版本 API](https://developers.cloudflare.com/ruleset-engine/rulesets-api/view/#list-all-versions-of-a-ruleset)
 
-先复用现有的区域限定 Token。自动配置使用 `Zone → Zone → Read` 读取目标区域，使用 `Config Rules → Edit` 修改主机级 SSL，使用 `Transform Rules → Edit` 管理认证头，以及 `SSL and Certificates → Edit` 签发和撤销 Origin CA 证书。原版用来安装节点的 `DNS → Edit` 和 `Origin Rules → Edit` 不参与本次自动配置。菜单使用同一组权限，保留现有 Token 的授权范围，按 API 实际提示补齐缺失权限。写入权限由 `setup` 的实际操作验证。
+菜单和命令行使用同一组权限。请按 API 提示核对现有 Token 的区域范围及缺失权限。 [权限表](#cloudflare-api-token-怎么配)
 
 `setup` 备份本地文件和涉及的 Cloudflare 规则，生成独立密钥及证书所需的私钥和 CSR，并在需要时为当前 WS 主机申请 Origin CA 证书。它只重启 `dun.service`，先验证本地 HTTPS 和证书，再设置并回读主机级 Full (strict)，然后启用会覆盖客户端同名头的认证规则。完成前会经 Cloudflare 测试 HTTPS 和 WebSocket `101`。Origin Rule、代理 DNS 和全区 SSL 设置沿用原有配置。切换期间 WS 连接可能短暂中断。
 
@@ -130,7 +155,7 @@ systemctl is-active dun.service dun-sb.service
 
 `disable` 先关闭本次管理的认证头，恢复目标主机有关的规则及本地文件，再重启 dun。一开始就有的空环境文件和标准 drop-in 会按原样恢复。若故障使恢复无法完成，`/etc/dun/nat-origin/automation.json` 会保留，可以在解决报错后再次执行 `disable`。中断的轮换也可用 `rotate` 恢复。事务备份可能含有私密内容，保留其 `0600` 权限，避免直接展示或分享。降级到上游版本前，先完成 `disable`，再用下载时备份的二进制替换。
 
-启用兼容模式时，定制版会拦截已知会改写回源规则或二进制的操作，包括重新应用 WS 端口、移除或安装 WS、迁移 Cloudflare 区域及 dun 自升级。需要调整时，先停用 NAT 回源，完成调整并重新确认实际 TCP 对端后再启用。上游安装脚本独立于定制版，执行后可能覆盖定制版。`dun update` 更新的是 sing-box。
+启用兼容模式时，定制版会拦截已知会改写回源规则的操作，包括重新应用 WS 端口、移除或安装 WS、迁移 Cloudflare 区域。需要调整时，先停用 NAT 回源，完成调整并重新确认实际 TCP 对端后再启用。升级兼容的定制版时可保持 NAT 回源启用。`dun update` 更新的是 sing-box。 [定制版自升级](upgrade.md)
 
 ## 手动配置
 
