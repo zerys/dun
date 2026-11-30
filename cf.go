@@ -38,9 +38,16 @@ type cfErr struct {
 type cfAPIError struct {
 	status  int
 	message string
+	details []cfErr
 }
 
 func (e *cfAPIError) Error() string { return e.message }
+
+type cfHTTPDecodeError struct{ status int }
+
+func (e *cfHTTPDecodeError) Error() string {
+	return fmt.Sprintf("HTTP %d，返回内容解析不了", e.status)
+}
 
 var httpc = &http.Client{Timeout: 30 * time.Second}
 
@@ -67,9 +74,9 @@ func (c *CF) do(method, path string, body any, out any) error {
 	defer resp.Body.Close()
 	var env cfEnv
 	if err := json.NewDecoder(resp.Body).Decode(&env); err != nil {
-		return fmt.Errorf("HTTP %d，返回内容解析不了", resp.StatusCode)
+		return &cfHTTPDecodeError{status: resp.StatusCode}
 	}
-	if !env.Success {
+	if !env.Success || resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var ms []string
 		var codes []int
 		for _, e := range env.Errors {
@@ -92,7 +99,7 @@ func (c *CF) do(method, path string, body any, out any) error {
 		if h := cfHint(codes, c.Token != ""); h != "" {
 			msg += "。" + h
 		}
-		return &cfAPIError{status: resp.StatusCode, message: msg}
+		return &cfAPIError{status: resp.StatusCode, message: msg, details: env.Errors}
 	}
 	if out != nil && len(env.Result) > 0 {
 		return json.Unmarshal(env.Result, out)

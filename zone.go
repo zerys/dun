@@ -95,6 +95,12 @@ func changeCF(st *State) {
 		info("凭据没换")
 		return
 	}
+	unlock, err := blockNATOriginChanges()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
 	if err := moveZone(st, cfLoad(), c, &Zone{ID: target.ID, Name: target.Name, NS: target.NS}); err != nil {
 		warn("没搬成，凭据和节点都还是原来的：%v", err)
 		return

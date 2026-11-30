@@ -353,6 +353,12 @@ func installWS(st *State) {
 		warn("CF WS 已经装过了，改端口、换 UUID 走管理菜单")
 		return
 	}
+	unlock, err := blockNATOriginChanges()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
 	hr()
 	info("安装 VLESS + WS，走 Cloudflare CDN")
 	port := askPort(st, "WS 监听端口（CF 回源到这个端口）", randPort(st), "ws")
@@ -414,6 +420,16 @@ func removeWS(st *State) {
 		warn("CF WS 没装")
 		return
 	}
+	unlock, err := blockNATOriginChanges()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
+	removeWSConfigured(st)
+}
+
+func removeWSConfigured(st *State) {
 	w := *st.WS
 	if c := cfLoad(); c != nil && st.Zone != nil {
 		c.RuleRemove(st.Zone.ID, "http_request_origin", rulePrefix+w.Host)

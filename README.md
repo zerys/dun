@@ -6,10 +6,12 @@
 
 兼容模式默认关闭。启用时，Cloudflare 须对该 WS 主机使用 **Full (strict)** HTTPS 回源。dun 保留原有 Cloudflare IP 校验，并允许同时匹配指定网关、WS 主机名和独立回源密钥的 HTTPS 请求。
 
-- [v1.1.5-podman.1 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.1) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.1/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.1/SHA256SUMS)
-- [部署、Cloudflare 配置、验证与回滚](docs/podman-nat.md)
+`dun nat-origin status` 检查现有 Cloudflare 凭据和配置。确认 WS 监听器实际看到的 TCP 对端后，用 `dun nat-origin setup --gateway <对端 IP>` 完成证书、systemd 和 Cloudflare 规则配置。已有节点沿用原来的配置。
 
-定制版通过 Fork 的指定版本更新。上游安装脚本和 `dun upgrade` 会用上游二进制覆盖定制版。
+- [v1.1.5-podman.2 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.2) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.2/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.2/SHA256SUMS)
+- [自动部署、验证与回滚](docs/podman-nat.md#自动配置)
+
+定制版通过 Fork 的指定版本更新。启用 NAT 回源后，定制版会拦截 `dun upgrade` 等可能覆盖二进制或恢复 Flexible 的操作。上游安装脚本可能绕过这些检查，使用后会覆盖定制版。
 
 ## 上游功能
 

@@ -124,6 +124,14 @@ func changePort(st *State) {
 	if k == "" {
 		return
 	}
+	if k == "ws" {
+		unlock, err := blockNATOriginChanges()
+		if err != nil {
+			warn("%v", err)
+			return
+		}
+		defer unlock()
+	}
 	oldPort, oldPub := curPorts(st, k)
 	var port int
 	if k == "hy2" {
@@ -411,6 +419,12 @@ func updateCore(st *State) {
 }
 
 func updateSelf() {
+	unlock, err := blockNATOriginChanges()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
 	latest := ghLatest(repo)
 	if latest == "" {
 		warn("拿不到 dun 的最新版本")
@@ -436,6 +450,12 @@ func updateSelf() {
 }
 
 func uninstallAll(st *State) {
+	unlock, err := blockNATOriginChanges()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
 	if !confirm("卸载全部协议，删掉解析、CF 规则、证书和 sing-box？", false) {
 		return
 	}
@@ -446,7 +466,7 @@ func uninstallAll(st *State) {
 		removeHy2(st)
 	}
 	if st.WS != nil {
-		removeWS(st)
+		removeWSConfigured(st)
 	}
 	if st.AnyTLS != nil {
 		removeAnyTLS(st)

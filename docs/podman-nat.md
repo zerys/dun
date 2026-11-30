@@ -19,22 +19,15 @@ systemctl show -p ExecStart -p User -p FragmentPath -p DropInPaths dun.service
 stat -c '%U:%G %a %n' /usr/local/bin/dun
 ```
 
-如果已有 `jq`，可用 `jq '.ws | {host, port, pub_port, inner}' /etc/dun/state.json` 查看所需字段。`.ws.port` 是容器内 dun 的监听端口，`.ws.pub_port` 是 Cloudflare Origin Rule 指向的外部转发端口，`.ws.inner` 是本地 sing-box 的监听端口。用 `ss -tan` 观察收到外部域名请求时 `.ws.port` 的 TCP 对端。若显示 `::ffff:` 前缀，可填写其对应的 IPv4 地址。
+如果已有 `jq`，可用 `jq '.ws | {host, port, pub_port, inner}' /etc/dun/state.json` 查看所需字段。`.ws.port` 是容器内 dun 的监听端口，`.ws.pub_port` 是 Cloudflare Origin Rule 指向的外部转发端口，`.ws.inner` 是本地 sing-box 的监听端口。
 
-在切换前记录当前 Cloudflare 代理 DNS、目标主机的 Origin Rule、有效的 SSL Configuration Rule 和请求头规则，便于恢复。用现有客户端验证 Reality、AnyTLS 和订阅的基线，并记录 CF WS 握手结果。保护含有密钥、节点链接或内部地址的记录。
+先在容器内观察 WS 端口，例如 `ss -tan '( sport = :8443 )'`。将示例端口改成 `.ws.port`，同时从容器外对目标域名重复发起 HTTPS 请求，并用请求时间和端口上的连接记录确认实际 TCP 对端。即使得到 520，也可用对应连接判断对端。默认路由网关仅供比对。若 `ss` 显示 `::ffff:` 前缀，可填写其对应的 IPv4 地址。无法确认对端时应先完成观测。
 
-## 准备回源证书和 Cloudflare 规则
-
-1. 为 `.ws.host` 签发 Cloudflare Origin CA 证书，或使用 Cloudflare 信任的公有 CA 证书。证书的 SAN 必须覆盖该主机名，PEM 证书文件应包含所需的中间证书。Cloudflare Origin CA 证书适用于经 Cloudflare 代理的 DNS 记录，DNS-only 访问者的浏览器通常不信任该 CA。现有 Reality/AnyTLS 证书的域名及路径可能不同。为 WS 使用单独的文件并保护好私钥。 [Cloudflare Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
-2. 在可信设备上用密码学安全随机源生成 32 字节随机值并以 64 个小写十六进制字符保存。可使用可信设备已有的 `openssl rand -hex 32`。通过受保护的编辑器或密码管理器处理密钥，避免出现在命令参数、共享终端输出、日志或 GitHub。
-3. 在 Cloudflare 为目标 WS 主机名准备 Request Header Transform Rule，暂时禁用。匹配式示例为 `(http.host eq "ws.example.com" and ssl)`。`ssl` 将凭据限制在经 HTTPS 抵达 Cloudflare 的请求，避免访客以 HTTP 访问时把凭据发往明文回源。使用 **Set static** 设置 `X-Dun-Origin-Auth`，值为上一步的密钥。确认规则顺序使最终值覆盖客户端提供的同名请求头，并应用于 WebSocket 初始 Upgrade 请求。 [Cloudflare 请求头转换规则](https://developers.cloudflare.com/rules/transform/request-header-modification/) · [Cloudflare `ssl` 字段](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/ssl/)
-4. 为同一主机准备 Cloudflare Configuration Rule，将 SSL 模式设置为 **Full (strict)**。上游安装 WS 时会为该主机创建 Flexible 规则，应更新原规则或确认新规则生效的优先级。核对现有 Origin Rule 仍指向 `.ws.pub_port`，原始 WS 主机名用于回源 HTTP Host 和 TLS 证书验证。按实际控制面板验证规则可用性，避免改变全域 SSL 模式。 [Cloudflare Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) · [Cloudflare Origin Rules](https://developers.cloudflare.com/rules/origin-rules/)
-
-在维护窗口重启 dun 并先启用该主机的 Full (strict) 规则。确认该主机的有效回源模式和 TLS 证书后，再启用包含密钥的请求头规则。切换期间 CF WS 连接可能短暂中断。
+在切换前核对 Cloudflare DNS 已启用代理、Origin Rule 仍指向 `.ws.pub_port`，并用现有客户端验证 Reality、AnyTLS 和订阅。手动配置时也要记录目标主机原有的 SSL Configuration Rule 和请求头规则。保护含有密钥、节点链接或内部地址的记录。
 
 ## 下载、校验和备份
 
-先在 [指定标签的发布页面](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.1) 核对标签、构建结果和审核过的提交。SHA256 用于核对下载文件与发布资产，发布来源仍需核对。在 root shell 中执行以下命令，并记下最后显示的备份目录。
+从上游 `1.1.5` 或定制版 `1.1.5-podman.1` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.2 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.2)
 
 ```sh
 (
@@ -43,10 +36,10 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test "$(uname -m)" = x86_64
   test -f /usr/local/bin/dun
   test ! -L /usr/local/bin/dun
-  test ! -e /etc/dun/nat-origin.env
-  test ! -e /etc/systemd/system/dun.service.d/90-nat-origin.conf
+  test ! -L /etc/dun/nat-origin.env
+  test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.1
+  tag=v1.1.5-podman.2
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
@@ -58,6 +51,13 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   backup=$(mktemp -d /root/dun-pre-podman.XXXXXX)
   cp -p -- /usr/local/bin/dun "$backup/dun"
   cp -p -- /etc/dun/state.json /etc/dun/sing-box.json "$backup/"
+  if [ -f /etc/dun/nat-origin.env ]; then
+    cp -p -- /etc/dun/nat-origin.env "$backup/"
+  fi
+  dropin=/etc/systemd/system/dun.service.d/90-nat-origin.conf
+  if [ -f "$dropin" ]; then
+    cp -p -- "$dropin" "$backup/"
+  fi
   systemctl cat dun.service > "$backup/dun.service.txt"
   printf '原版备份目录 %s\n' "$backup"
 
@@ -72,16 +72,69 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 )
 ```
 
-脚本假定这是该容器首次启用这份兼容配置。遇到同名环境文件或 drop-in 时先核对并备份已有配置，然后按已有部署调整。原服务在后续重启前仍使用旧进程。
+替换后，先重启 `dun.service`，让运行中的监听器载入新版本。已有 `nat-origin.env` 和 systemd drop-in 可以保留。这个过程沿用节点、sing-box 与订阅配置。
 
-## 配置 systemd 后重启
+```sh
+systemctl restart dun.service
+/usr/local/bin/dun version
+systemctl is-active dun.service dun-sb.service
+```
+
+## 自动配置
+
+在 root shell 先运行只读检查，随后将示例 IP 改为实际观测到的对端。自动化使用 dun 已保存的 Cloudflare 凭据和 WS 配置。空的 `/etc/dun/nat-origin.env` 和现有标准 systemd drop-in 可以直接复用。已启用的手动配置应继续按原流程维护，或先安全停用再切换到自动管理。
+
+```sh
+/usr/local/bin/dun nat-origin status
+/usr/local/bin/dun nat-origin setup --gateway 192.0.2.1
+/usr/local/bin/dun nat-origin status
+```
+
+`status` 会诊断目标区域、Origin CA 和规则的读取权限。Cloudflare GET 成功后，具体的写入权限仍通过实际操作验证。若 API 拒绝，按输出中的 HTTP 状态、经过脱敏的 Cloudflare 错误和所涉权限检查现有 Token，包含当前区域的资源范围。只有确实缺失的权限需要补齐。不存在的规则入口和权限拒绝会分别报告。
+
+`setup` 备份本地文件和涉及的 Cloudflare 规则，生成独立密钥及证书所需的私钥和 CSR，并在需要时为当前 WS 主机申请 Origin CA 证书。它只重启 `dun.service`，先验证本地 HTTPS 和证书，再设置并回读主机级 Full (strict)，然后启用会覆盖客户端同名头的认证规则。完成前会经 Cloudflare 测试 HTTPS 和 WebSocket `101`。Origin Rule、代理 DNS 和全区 SSL 设置沿用原有配置。切换期间 WS 连接可能短暂中断。
+
+对同一个 TCP 对端重复执行 `setup` 会复核现有部署。自动签发的 Origin CA 证书有效期为 365 天，由管理员安排更新。使用原节点完成一次真实连接和流量测试，并复测订阅、Reality、AnyTLS 和两个服务的状态。WebSocket `101` 验证了升级过程，节点认证和实际传输由原客户端验证。
+
+### 自动轮换和回滚
+
+```sh
+/usr/local/bin/dun nat-origin rotate
+```
+
+轮换从暂时关闭认证头开始，更新本地密钥和重启服务后，再确认严格回源并启用新的认证头。切换期间经过 NAT 的 WS 请求可能暂时被拒绝。轮换失败会尝试恢复原密钥。如果原密钥已确认泄露，先用 `disable` 停用，再用 `setup` 生成新密钥。
+
+```sh
+/usr/local/bin/dun nat-origin disable
+```
+
+`disable` 先关闭本次管理的认证头，恢复目标主机有关的规则及本地文件，再重启 dun。一开始就有的空环境文件和标准 drop-in 会按原样恢复。若故障使恢复无法完成，`/etc/dun/nat-origin/automation.json` 会保留，可以在解决报错后再次执行 `disable`。中断的轮换也可用 `rotate` 恢复。事务备份可能含有私密内容，保留其 `0600` 权限，避免直接展示或分享。若还要降级二进制，先完成 `disable`，再用下载时备份的二进制替换。
+
+启用兼容模式时，定制版会拦截已知会改写回源规则或二进制的操作，包括重新应用 WS 端口、移除或安装 WS、迁移 Cloudflare 区域及 dun 自升级。需要调整时，先停用 NAT 回源，完成调整并重新确认实际 TCP 对端后再启用。上游安装脚本独立于定制版，执行后可能覆盖定制版。`dun update` 更新的是 sing-box。
+
+## 手动配置
+
+无法使用自动化时，可按下面的步骤在 Cloudflare 控制台和容器里配置。使用现有的 DNS、WS 端口和节点。
+
+### 准备回源证书和 Cloudflare 规则
+
+1. 为 `.ws.host` 签发 Cloudflare Origin CA 证书，或使用 Cloudflare 信任的公有 CA 证书。证书的 SAN 必须覆盖该主机名，PEM 证书文件应包含所需的中间证书。Cloudflare Origin CA 证书适用于经 Cloudflare 代理的 DNS 记录，DNS-only 访问者的浏览器通常不信任该 CA。现有 Reality/AnyTLS 证书的域名及路径可能不同。为 WS 使用单独的文件并保护好私钥。 [Cloudflare Origin CA](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/)
+2. 在可信设备上用密码学安全随机源生成 32 字节随机值并以 64 个小写十六进制字符保存。可使用可信设备已有的 `openssl rand -hex 32`。通过受保护的编辑器或密码管理器处理密钥，避免出现在命令参数、共享终端输出、日志或 GitHub。
+3. 在 Cloudflare 为目标 WS 主机名准备 Request Header Transform Rule，暂时禁用。匹配式示例为 `(http.host eq "ws.example.com" and ssl)`。`ssl` 将凭据限制在经 HTTPS 抵达 Cloudflare 的请求，避免访客以 HTTP 访问时把凭据发往明文回源。使用 **Set static** 设置 `X-Dun-Origin-Auth`，值为上一步的密钥。确认规则顺序使最终值覆盖客户端提供的同名请求头，并应用于 WebSocket 初始 Upgrade 请求。 [Cloudflare 请求头转换规则](https://developers.cloudflare.com/rules/transform/request-header-modification/) · [Cloudflare `ssl` 字段](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/ssl/)
+4. 为同一主机准备 Cloudflare Configuration Rule，将 SSL 模式设置为 **Full (strict)**。上游安装 WS 时会为该主机创建 Flexible 规则，应更新原规则或确认新规则生效的优先级。核对现有 Origin Rule 仍指向 `.ws.pub_port`，原始 WS 主机名用于回源 HTTP Host 和 TLS 证书验证。 [Cloudflare Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) · [Cloudflare Origin Rules](https://developers.cloudflare.com/rules/origin-rules/)
+
+在维护窗口重启 dun 并先启用该主机的 Full (strict) 规则。确认该主机的有效回源模式和 TLS 证书后，再启用包含密钥的请求头规则。切换期间 CF WS 连接可能短暂中断。
+
+### 配置 systemd 后重启
 
 将 PEM 证书和私钥安全地放到 `/etc/dun/nat-origin/`，将目录权限设为 `0700`，文件权限设为 `0600`。上游 `dun.service` 默认以 root 运行，自定义运行用户时需让该用户可读取证书和私钥。确认这些路径未被其他服务占用。
 
 ```sh
 install -d -m 0700 /etc/dun/nat-origin
 install -d -m 0755 /etc/systemd/system/dun.service.d
-(umask 077; set -C; : > /etc/dun/nat-origin.env)
+if [ ! -e /etc/dun/nat-origin.env ]; then
+  (umask 077; set -C; : > /etc/dun/nat-origin.env)
+fi
 ```
 
 仅在首次配置时创建环境文件，随后用本机受控编辑器填入四个值。示例中的网关地址和密钥占位符都需要替换。
@@ -109,7 +162,7 @@ systemctl is-active dun.service dun-sb.service
 journalctl -u dun.service -n 30 --no-pager
 ```
 
-## 验证回源和节点
+### 验证回源和节点
 
 1. 先从容器内验证回源端口的 TLS 证书。将下例的主机名和 `.ws.port` 改为实际值。使用 Cloudflare Origin CA 时，增加 `-CAfile /path/to/cloudflare-origin-ca-root.pem`，CA 文件从 Cloudflare 官方文档取得。期望证书校验成功。 [Cloudflare Origin CA 根证书](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/#cloudflare-origin-ca-root-certificate)
 
@@ -134,7 +187,7 @@ journalctl -u dun.service -n 30 --no-pager
 4. 在授权的测试环境中，用指定网关来源直接向 HTTPS 回源发送缺失、错误或重复密钥的请求，预期请求被拒绝。核对非 Cloudflare 且非指定网关的请求无法凭 `CF-Connecting-IP` 或 `X-Forwarded-For` 获得访问。可用可控后端确认授权请求中已移除 `X-Dun-Origin-Auth`。
 5. 复测现有订阅、Reality 和 AnyTLS。确认两个服务均为 `active`，用 `df -h` 和 `free -h` 核对磁盘与内存。分享问题日志前移除凭据、节点路径、UUID 和订阅链接。
 
-## 回滚与密钥轮换
+### 手动回滚与密钥轮换
 
 若部署失败，先关闭本次添加的 Cloudflare 请求头规则，然后将该主机的回源 SSL 恢复到部署前记录的模式。若调整过 Origin Rule，将其恢复到原值。将 `backup` 改为下载步骤记录的目录，恢复原二进制、移走本次新增的 drop-in 和环境文件，然后重新加载配置并重启 dun。原版防护恢复后，原有 NAT 520 可能重新出现。
 
@@ -149,8 +202,14 @@ journalctl -u dun.service -n 30 --no-pager
   cp -p -- "$backup/dun" "$staged"
   mv -f -- "$staged" /usr/local/bin/dun
   dropin=/etc/systemd/system/dun.service.d/90-nat-origin.conf
-  if [ -f "$dropin" ]; then mv -- "$dropin" "$backup/90-nat-origin.conf.disabled"; fi
-  if [ -f /etc/dun/nat-origin.env ]; then
+  if [ -f "$backup/90-nat-origin.conf" ]; then
+    cp -p -- "$backup/90-nat-origin.conf" "$dropin"
+  elif [ -f "$dropin" ]; then
+    mv -- "$dropin" "$backup/90-nat-origin.conf.disabled"
+  fi
+  if [ -f "$backup/nat-origin.env" ]; then
+    cp -p -- "$backup/nat-origin.env" /etc/dun/nat-origin.env
+  elif [ -f /etc/dun/nat-origin.env ]; then
     mv -- /etc/dun/nat-origin.env "$backup/nat-origin.env.disabled"
   fi
   systemctl daemon-reload
@@ -162,4 +221,4 @@ journalctl -u dun.service -n 30 --no-pager
 
 复测原有协议及订阅。备份目录含私密配置，保留一个可用回滚版本并适时清理废弃密钥。轮换时生成新密钥，在同一维护窗口更新 `nat-origin.env` 和 Cloudflare 静态请求头，重启 `dun.service` 后复测 HTTPS 回源和 WS。切换期间两端密钥短暂不一致会拒绝 NAT 请求。该 WS 证书独立于 dun 自己的证书续期，替换证书和私钥后也需重启 `dun.service`。
 
-`dun upgrade`、菜单中的 dun 自升级和上游安装脚本会从上游发布渠道替换 dun，可能恢复原版监听行为。定制版本使用 Fork 的指定发布标签更新。`dun update` 更新 sing-box。菜单「改端口」中的「重新应用 WS 端口」、重新安装 WS 或更换 Cloudflare 区域会把 dun 管理的主机规则写回 Flexible。执行这些操作前先停用包含密钥的请求头规则，等 Full (strict) 恢复生效后再启用请求头规则。
+手动配置由操作者维护。调整上游 WS 规则前，先关闭包含密钥的请求头规则，停用本地兼容模式，并等 Full (strict) 恢复生效后再启用认证头。

@@ -25,6 +25,7 @@ func usage() {
   dun restart|stop|start|log
   dun update                   更新 sing-box
   dun upgrade                  更新 dun 自己
+  dun nat-origin help          配置或检查 Cloudflare WS 的 Podman/NAT 回源
   dun renew                    立即续期证书（平时会自动续）
   dun bbr                      开启 BBR
   dun syncip                   IP 变了以后同步解析
@@ -142,6 +143,12 @@ func main() {
 	}
 	if os.Geteuid() != 0 {
 		die("请用 root 运行")
+	}
+	if args[0] == "nat-origin" {
+		if err := natOriginCommand(os.Args[2:]); err != nil {
+			die("%v", err)
+		}
+		return
 	}
 	initTTY()
 	detectOS()
