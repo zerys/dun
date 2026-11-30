@@ -1,5 +1,18 @@
 # dun 盾
 
+## Podman / NAT 兼容版
+
+`podman` 分支基于上游 `v1.1.5`，面向已经运行 dun 的 Linux amd64、systemd 容器。如果端口转发把 Cloudflare WS 回源连接的 TCP 对端改成了容器网关，原版 dun 可能断开连接，导致 Cloudflare 返回 HTTP 520。
+
+兼容模式默认关闭。启用时，Cloudflare 须对该 WS 主机使用 **Full (strict)** HTTPS 回源。dun 保留原有 Cloudflare IP 校验，并允许同时匹配指定网关、WS 主机名和独立回源密钥的 HTTPS 请求。
+
+- [v1.1.5-podman.1 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.1) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.1/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.1/SHA256SUMS)
+- [部署、Cloudflare 配置、验证与回滚](docs/podman-nat.md)
+
+定制版通过 Fork 的指定版本更新。上游安装脚本和 `dun upgrade` 会用上游二进制覆盖定制版。
+
+## 上游功能
+
 一条命令装好三种节点：Reality 偷自己、AnyTLS、套 Cloudflare 的 VLESS + WS；线路差的机器还可以加装 Hysteria2。装完输入 `dun` 就能管理。
 
 dun 是一个 Go 写的单文件程序。节点由官方 sing-box 跑，伪装站、订阅和证书续期由 dun 自己的后台服务负责。
@@ -7,6 +20,8 @@ dun 是一个 Go 写的单文件程序。节点由官方 sing-box 跑，伪装�
 还能在服务端分流：ChatGPT、Claude 这类流量走 WARP，别的走你自己的落地代理，链接粘进来就能用。
 
 ## 快速开始
+
+以下命令用于安装上游发行版。已有 dun 的容器可按 [Podman/NAT 部署指南](docs/podman-nat.md) 校验和替换二进制，沿用现有节点配置。
 
 准备三样东西：
 
@@ -173,7 +188,7 @@ dun route rm 2
 - **证书不暴露节点域名**：证书签成 `*.<随机>.<你的域名>`，证书公开日志里只有通配符，扫描器拿不到真正的节点域名。觉得域名被盯上了，`dun rehost` 一键换
 - **AnyTLS**：填充方案每台机器随机生成，不用官方默认那套
 - **Hysteria2**：gecko 混淆，握手包切成随机大小；端口跳跃的范围和间隔每台机器随机；没有密码的探测一律不回应
-- **CF WS**：回源端口只回应 Cloudflare 的 IP，别人直连就是一个没开的端口；路径随机
+- **CF WS**：默认按 Cloudflare 来源 IP 放行，WS 路径随机。启用 Podman/NAT 兼容模式后，指定网关也可通过 HTTPS 回源认证。
 - **伪装站**：登录页每台机器随机生成，标题、文案、配色、页面结构、登录接口和报错都不一样
 - **客户端**：DNS 防泄露，分流规则
 
@@ -189,7 +204,7 @@ dun route rm 2
 
 别人直接打开你的节点域名，看到的是一个登录页。Reality 没装在 443 的话，要带上它的端口才能打开。随便输账号密码，都会提示用户名或密码错误。每台机器的登录页长得都不一样，想换个样子，在「伪装站」里选「换一个登录页样式」。
 
-想换成别的网站，在菜单「伪装站」里选「反代一个网站」，填个网址就行。Reality 偷自己和 CF WS 的域名会一起换过去。CF WS 的回源端口只认 Cloudflare，直接连 IP 什么都看不到。反代只在 HTTP 这一层，TLS 握手用的还是你自己域名的真证书。
+想换成别的网站，在菜单「伪装站」里选「反代一个网站」，填个网址就行。Reality 偷自己和 CF WS 的域名会一起换过去。CF WS 的回源端口仍执行来源校验，Podman/NAT 兼容模式的网关请求也须通过认证。反代只在 HTTP 这一层，TLS 握手用的还是你自己域名的真证书。
 
 ## 菜单能做什么
 
@@ -255,7 +270,7 @@ dun 会把 Cloudflare 给的具体原因和改法一起打出来。常见的几�
 
 - 两条解析。一条给 Reality、AnyTLS、Hysteria2 用，只解析不开代理；另一条给 CF WS 用，开橙云
 - CF WS 那个子域名一条回源规则，把 CF 回源的端口改成节点端口
-- CF WS 那个子域名一条配置规则，单独把 SSL 设成 Flexible，安全级别调低，免得订阅和连接被拦
+- 上游安装会为 CF WS 子域名单独设置 Flexible 和较低的安全级别。启用 Podman/NAT 兼容模式时，需要按 [部署指南](docs/podman-nat.md#准备回源证书和-cloudflare-规则) 将该主机的回源改为 Full (strict)。
 
 整个域名的 SSL 模式不改，你原来的规则也不碰。子域名要是已经有解析，dun 会先问你，覆盖前会备份，卸载时还原。
 
