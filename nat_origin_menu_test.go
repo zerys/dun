@@ -26,7 +26,7 @@ func TestMainMenuNATDispatchWithoutInitialization(t *testing.T) {
 			return nil
 		},
 	}
-	stdout, stderr := runNATMenuTest(t, "99\n22\n2\n5\n22\n0\nq\n", func() {
+	stdout, stderr := runNATMenuTest(t, "99\n22\n2\n5\n22\n0\n23\n11\nq\n", func() {
 		menu(&State{}, func() *State {
 			initializations++
 			return &State{}
@@ -37,12 +37,16 @@ func TestMainMenuNATDispatchWithoutInitialization(t *testing.T) {
 	}
 	legacy := strings.Index(stdout, "21. 出站分流")
 	entry := strings.Index(stdout, "22. Cloudflare NAT 回源管理")
+	users := strings.Index(stdout, "23. 用户管理")
 	exit := strings.Index(stdout, "0. 退出")
-	if legacy < 0 || entry <= legacy || exit <= entry || !strings.Contains(stdout, "[已启用]") {
-		t.Fatal("NAT entry should be appended between the last legacy choice and exit")
+	if legacy < 0 || entry <= legacy || users <= entry || exit <= users || !strings.Contains(stdout, "[已启用]") {
+		t.Fatal("NAT and user management should follow the original entries and precede exit")
 	}
 	if strings.Count(stderr, "5. 返回主菜单") != 3 || !strings.Contains(stderr, "Cloudflare 预检通过") {
 		t.Fatalf("submenu did not loop after checking or return on both return choices: %q", stderr)
+	}
+	if !strings.Contains(stderr, "远程 API 管理") {
+		t.Fatal("option 23 did not open the user management submenu")
 	}
 }
 

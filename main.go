@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	mrand "math/rand/v2"
@@ -26,6 +25,8 @@ func usage() {
   dun update                   更新 sing-box
   dun upgrade                  更新 dun 自己
   dun nat-origin help          配置或检查 Cloudflare WS 的 Podman/NAT 回源
+  dun user help                管理用户、到期时间、协议及独立订阅
+  dun api help                 管理远程 HTTPS API
   dun renew                    立即续期证书（平时会自动续）
   dun bbr                      开启 BBR
   dun syncip                   IP 变了以后同步解析
@@ -111,8 +112,9 @@ func firstSetup() *State {
 		}
 	}
 	// 升级 dun 以后配置格式可能变了，对不上就按新版本重新生成；检查不过就先用旧的，别把命令行卡死
-	if cfg, n := sbConfig(st); n > 0 {
-		want, _ := json.MarshalIndent(cfg, "", "  ")
+	if want, n, err := currentSBConfig(st); err != nil {
+		warn("无法核对当前 sing-box 配置：%v", err)
+	} else if n > 0 {
 		if cur, _ := os.ReadFile(sbConf); !bytes.Equal(cur, want) {
 			if err := tryConfig(st); err != nil {
 				warn("新配置用不了，先保持现在的：%v", err)
@@ -138,6 +140,17 @@ func main() {
 		serve()
 		return
 	}
+	if args[0] == "user" || args[0] == "api" {
+		switch args[1] {
+		case "", "help", "-h", "--help":
+			if args[0] == "user" {
+				_ = userCommand(nil)
+			} else {
+				_ = userAPICommand(nil)
+			}
+			return
+		}
+	}
 	if runtime.GOOS != "linux" {
 		die("只支持 Linux")
 	}
@@ -146,6 +159,19 @@ func main() {
 	}
 	if args[0] == "nat-origin" {
 		if err := natOriginCommand(os.Args[2:]); err != nil {
+			die("%v", err)
+		}
+		return
+	}
+	if args[0] == "user" || args[0] == "api" {
+		detectOS()
+		var err error
+		if args[0] == "user" {
+			err = userCommand(os.Args[2:])
+		} else {
+			err = userAPICommand(os.Args[2:])
+		}
+		if err != nil {
 			die("%v", err)
 		}
 		return
@@ -209,9 +235,7 @@ func main() {
 			ok("拉到 %d 个优选 IP", n)
 		}
 	case "restart", "stop", "start":
-		for _, s := range activeSvcs() {
-			svcDo(args[0], s)
-		}
+		serviceAction(args[0])
 	case "log":
 		svcLog(100, false)
 	case "update":
@@ -227,7 +251,7 @@ func main() {
 			die("续期失败：%v", err)
 		}
 		if st.AnyTLS != nil {
-			svcDo("restart", svcBox)
+			restartExistingBox()
 		}
 		exp, _ := certExpiry()
 		ok("证书已更新，到期时间 %s", exp.Local().Format("2006-01-02"))

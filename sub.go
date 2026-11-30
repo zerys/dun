@@ -514,15 +514,22 @@ func subBase(st *State) string {
 	if st.Token == "" {
 		return ""
 	}
+	if origin := subscriptionOrigin(st); origin != "" {
+		return origin + "/" + st.Token
+	}
+	return ""
+}
+
+func subscriptionOrigin(st *State) string {
 	if st.WS != nil {
-		return "https://" + st.WS.Host + "/" + st.Token
+		return "https://" + st.WS.Host
 	}
 	if st.Reality != nil && st.TLS != nil {
 		h := st.TLS.Host
 		if st.Reality.PubPort != 443 {
 			h += ":" + strconv.Itoa(st.Reality.PubPort)
 		}
-		return "https://" + h + "/" + st.Token
+		return "https://" + h
 	}
 	return ""
 }

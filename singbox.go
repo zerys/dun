@@ -3,7 +3,6 @@ package main
 import (
 	"archive/tar"
 	"compress/gzip"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -102,12 +101,15 @@ func sbInstall(ver string) {
 }
 
 func sbConfig(st *State) (map[string]any, int) {
+	return sbConfigWithUsers(st, nil, time.Time{})
+}
+
+func sbConfigWithUsers(st *State, reg *UserRegistry, now time.Time) (map[string]any, int) {
 	var inb []any
-	user := "dun"
 	if r := st.Reality; r != nil {
 		inb = append(inb, map[string]any{
 			"type": "vless", "tag": "reality", "listen": listenAll(), "listen_port": r.Port,
-			"users": []any{map[string]any{"name": user, "uuid": r.UUID, "flow": "xtls-rprx-vision"}},
+			"users": managedInboundUsers(reg, "reality", r.UUID, now),
 			"tls": map[string]any{"enabled": true, "server_name": st.TLS.Host,
 				"reality": map[string]any{"enabled": true,
 					"handshake":   map[string]any{"server": "127.0.0.1", "server_port": r.Fallback},
@@ -117,7 +119,7 @@ func sbConfig(st *State) (map[string]any, int) {
 	if a := st.AnyTLS; a != nil {
 		in := map[string]any{
 			"type": "anytls", "tag": "anytls", "listen": listenAll(), "listen_port": a.Port,
-			"users": []any{map[string]any{"name": user, "password": a.Password}},
+			"users": managedInboundUsers(reg, "anytls", a.Password, now),
 			"tls": map[string]any{"enabled": true, "server_name": st.TLS.Host, "alpn": []string{"h2", "http/1.1"},
 				"certificate_path": certFile, "key_path": keyFile},
 		}
@@ -129,7 +131,7 @@ func sbConfig(st *State) (map[string]any, int) {
 	if h := st.Hy2; h != nil {
 		in := map[string]any{
 			"type": "hysteria2", "tag": "hy2", "listen": listenAll(), "listen_port": h.Port,
-			"users": []any{map[string]any{"name": user, "password": h.Password}},
+			"users": managedInboundUsers(reg, "hy2", h.Password, now),
 			"tls": map[string]any{"enabled": true, "server_name": st.TLS.Host, "alpn": []string{"h3"},
 				"certificate_path": certFile, "key_path": keyFile},
 		}
@@ -140,7 +142,7 @@ func sbConfig(st *State) (map[string]any, int) {
 	if w := st.WS; w != nil {
 		inb = append(inb, map[string]any{
 			"type": "vless", "tag": "ws", "listen": "127.0.0.1", "listen_port": w.Inner,
-			"users":     []any{map[string]any{"name": user, "uuid": w.UUID}},
+			"users":     managedInboundUsers(reg, "ws", w.UUID, now),
 			"transport": map[string]any{"type": "ws", "path": w.Path},
 		})
 	}
@@ -198,40 +200,76 @@ func tryConfig(st *State) error {
 	if err := ensureRuleSets(st); err != nil {
 		return fmt.Errorf("规则集下载失败：%v", err)
 	}
-	cfg, _ := sbConfig(st)
-	b, _ := json.MarshalIndent(cfg, "", "  ")
-	tmp := sbConf + ".try"
-	if err := os.WriteFile(tmp, b, 0600); err != nil {
+	unlock, err := lockDunConfig()
+	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp)
-	if out, err := runOut(sbBin, "check", "-c", tmp); err != nil {
-		return fmt.Errorf("sing-box 配置检查不通过：%s", sbErr(out))
+	defer unlock()
+	b, _, err := currentSBConfig(st)
+	if err != nil {
+		return err
 	}
-	return nil
+	return systemUserStore().check(b)
 }
 
 // 先 check 再替换，检查不过旧配置不动
 func applyAll(st *State) {
-	st.save()
 	if err := ensureRuleSets(st); err != nil {
 		warn("规则集下载失败：%v", err)
 	}
-	cfg, n := sbConfig(st)
-	b, _ := json.MarshalIndent(cfg, "", "  ")
+	unlock, err := lockDunConfig()
+	if err != nil {
+		die("%v", err)
+	}
+	defer unlock()
+	store := systemUserStore()
+	b, n, err := currentSBConfig(st)
+	if err != nil {
+		die("%v", err)
+	}
+	if n != 0 {
+		if err := store.check(b); err != nil {
+			die("%v", err)
+		}
+	}
+	if err := st.saveLocked(); err != nil {
+		die("%v", err)
+	}
+	users, err := store.readUsers()
+	if err != nil {
+		die("%v", err)
+	}
+	managed := len(users.Users) != 0 || exists(store.expiryStop)
+	if managed && (store.active() || n != 0) {
+		if err := writeNATOriginFile(store.expiryStop, []byte("restart\n"), 0600); err != nil {
+			die("无法记录 sing-box 待应用的用户配置")
+		}
+	}
+	if err := writeNATOriginFile(sbConf, b, 0600); err != nil {
+		if managed {
+			die("%v", store.failExpiry(fmt.Errorf("无法保存 sing-box 配置")))
+		}
+		die("无法保存 sing-box 配置")
+	}
 	if n == 0 {
-		writeFileAtomic(sbConf, b, 0600)
+		if managed && (store.stop() != nil || store.active()) {
+			die("无法确认 sing-box 已停止，待应用标记仍保留")
+		}
 		svcDisable(svcBox)
 	} else {
-		tmp := sbConf + ".check"
-		os.WriteFile(tmp, b, 0600)
-		if out, err := runOut(sbBin, "check", "-c", tmp); err != nil {
-			os.Remove(tmp)
-			die("sing-box 配置检查不通过，旧配置没动:\n%s", out)
-		}
-		os.Rename(tmp, sbConf)
 		svcEnable(svcBox)
-		svcDo("restart", svcBox)
+		if managed {
+			if err := store.restart(st); err != nil {
+				die("%v", store.failExpiry(err))
+			}
+		} else {
+			svcDo("restart", svcBox)
+		}
+	}
+	if managed {
+		if err := removeNATOriginFile(store.expiryStop); err != nil {
+			warn("无法清理 sing-box 待应用标记，dun 将重新核对")
+		}
 	}
 	cleanRuleSets(st)
 	hopApply(st)
@@ -276,6 +314,17 @@ func applyAll(st *State) {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
+}
+
+func currentSBConfig(st *State) ([]byte, int, error) {
+	if err := systemUserStore().checkJournal(); err != nil {
+		return nil, 0, err
+	}
+	users, err := userRegistryFromDisk()
+	if err != nil {
+		return nil, 0, err
+	}
+	return marshalSBConfig(st, users, time.Now().UTC())
 }
 
 // ── Hysteria2 端口跳跃 ───────────────────────────────

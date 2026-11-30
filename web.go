@@ -102,6 +102,12 @@ func proxyHandler(raw string) http.Handler {
 }
 
 func siteHandler(st *State, ws bool, nat *natOrigin) http.Handler {
+	api := newUserAPIHandler(checkUserAPIDigest, runAPIUserRequest)
+	api.configured = userAPICredentialStatus
+	return siteHandlerWithUserAPI(st, ws, nat, api)
+}
+
+func siteHandlerWithUserAPI(st *State, ws bool, nat *natOrigin, userAPI *userAPIHandler) http.Handler {
 	var dis http.Handler
 	if st.Disguise.Mode == "proxy" {
 		dis = proxyHandler(st.Disguise.URL)
@@ -122,6 +128,12 @@ func siteHandler(st *State, ws bool, nat *natOrigin) http.Handler {
 		subV, subC = "/"+st.Token+"/sub", "/"+st.Token+"/clash"
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := r.URL.Path
+		apiPath := isUserAPIPath(p)
+		if apiPath {
+			userAPIHeaders(w)
+			w.Header().Set("Connection", "close")
+		}
 		// CF WS 回源验证 Cloudflare 地址，或在 TLS 上验证指定网关和回源密钥。
 		if ws {
 			host, _, _ := net.SplitHostPort(r.RemoteAddr)
@@ -137,8 +149,18 @@ func siteHandler(st *State, ws bool, nat *natOrigin) http.Handler {
 			}
 			r.Header.Del(originAuthHeader)
 		}
-		p := r.URL.Path
 		switch {
+		case apiPath:
+			if !ws || nat == nil || p != userAPIPath || r.URL.EscapedPath() != userAPIPath || !userAPIHTTPSHost(r, st.WS.Host) {
+				userAPIUnavailable(w)
+				return
+			}
+			userAPI.ServeHTTP(w, r)
+		case hasUserAPIBearer(r, userAPI.authenticate):
+			// 管理凭据只在专用路由处理，包括客户端误用其他路径时。
+			userAPIUnavailable(w)
+		case isUserSubscriptionPath(p):
+			serveUserSubscription(w, r)
 		case ws && p == st.WS.Path:
 			wsProxy.ServeHTTP(w, r)
 		case subV != "" && p == subV:
@@ -217,6 +239,7 @@ func serve() {
 		}()
 		go wetestLoop()
 	}
+	go userExpiryLoop()
 	go renewLoop()
 	go rulesLoop()
 	if initSys == "openrc" {
@@ -257,7 +280,7 @@ func renewLoop() {
 			} else {
 				log.Printf("证书已续期")
 				if st.AnyTLS != nil || st.Hy2 != nil {
-					svcDo("restart", svcBox)
+					restartExistingBox()
 				}
 			}
 		}
@@ -281,7 +304,7 @@ func rulesLoop() {
 				if err := ensureRuleSets(st); err != nil {
 					log.Printf("规则集下载失败: %v", err)
 				} else if st.installed() && !svcActive(svcBox) {
-					svcDo("restart", svcBox)
+					restartExistingBox()
 				}
 			}
 			if n, err := refreshRuleSets(st, 20*time.Hour); err != nil {

@@ -27,7 +27,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `.1` 至 `.3` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.4 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.4)
+从上游 `1.1.5` 或定制版 `.1` 至 `.4` 升级时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.5 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.5)
 
 ```sh
 (
@@ -39,7 +39,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.4
+  tag=v1.1.5-podman.5
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS"; rmdir -- "$download_dir"' EXIT
@@ -80,7 +80,7 @@ systemctl restart dun.service
 systemctl is-active dun.service dun-sb.service
 ```
 
-**`.3` 已启用 NAT 回源时**，保留 `/etc/dun/nat-origin.env`、systemd drop-in 和 `/etc/dun/nat-origin/` 中的证书、密钥与 `automation.json`。重启后直接查看状态及健康检查，继续使用现有 Cloudflare 规则。要只回退菜单版本，可用此次备份中的 `.3` 二进制，按上面的方式放到暂存文件再替换，并重启 `dun.service`。
+**已启用 NAT 回源时**，保留 `/etc/dun/nat-origin.env`、systemd drop-in 和 `/etc/dun/nat-origin/` 中的证书、密钥与 `automation.json`。重启后直接查看状态及健康检查，继续使用现有 Cloudflare 规则。退回 `.4` 或更早版本前，先按用户管理指南停用远程管理 API、清理新增用户并核对运行配置。 [用户数据与回滚](users.md#升级与回滚)
 
 ## 交互式管理
 

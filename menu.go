@@ -213,15 +213,13 @@ func serviceMenu() {
 	i := choose([]string{"重启", "停止", "启动", "看最近日志", "实时日志（Ctrl+C 退出）"}, 1)
 	switch i {
 	case 0, 2:
-		for _, s := range activeSvcs() {
-			svcDo("restart", s)
+		if serviceAction("restart") == nil {
+			ok("已重启")
 		}
-		ok("已重启")
 	case 1:
-		for _, s := range activeSvcs() {
-			svcDo("stop", s)
+		if serviceAction("stop") == nil {
+			ok("已停止，开机还会自动启动；要彻底停用就卸载")
 		}
-		ok("已停止，开机还会自动启动；要彻底停用就卸载")
 	case 3:
 		svcLog(80, false)
 	case 4:
@@ -401,6 +399,16 @@ func updateCore(st *State) {
 	if cur == latest && !confirm("已经是最新 "+cur+"，还要重装？", false) {
 		return
 	}
+	unlock, err := lockDunConfig()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	defer unlock()
+	if err := systemUserStore().checkJournal(); err != nil {
+		warn("%v", err)
+		return
+	}
 	sbInstall(latest)
 	if _, n := sbConfig(st); n > 0 {
 		out, err := runOut(sbBin, "check", "-c", sbConf)
@@ -444,7 +452,23 @@ func updateSelf() {
 		warn("新版本跑不起来，没换")
 		return
 	}
-	os.Rename(selfPath+".new", selfPath)
+	configUnlock, err := lockDunConfig()
+	if err != nil {
+		warn("%v", err)
+		return
+	}
+	if err := checkUserDowngrade(loadState()); err != nil {
+		configUnlock()
+		os.Remove(selfPath + ".new")
+		warn("%v", err)
+		return
+	}
+	err = os.Rename(selfPath+".new", selfPath)
+	configUnlock()
+	if err != nil {
+		warn("无法替换 dun 二进制")
+		return
+	}
 	runTTY(selfPath, "apply")
 	ok("dun 已更新到 %s，重新输入 dun 打开", latest)
 	os.Exit(0)
@@ -458,6 +482,10 @@ func uninstallAll(st *State) {
 	}
 	defer unlock()
 	if !confirm("卸载全部协议，删掉解析、CF 规则、证书和 sing-box？", false) {
+		return
+	}
+	if err := verifyUserDowngrade(); err != nil {
+		warn("%v", err)
 		return
 	}
 	if (st.TLS != nil || st.WS != nil) && cfLoad() == nil {
@@ -583,13 +611,16 @@ func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
 ────────────────────────────────────────────
  21. 出站分流：WARP、落地代理
 `)
-		fmt.Printf(" 22. Cloudflare NAT 回源管理 %s\n  0. 退出\n", natOriginMenuBadge(nat.read(st).Label))
+		fmt.Printf(" 22. Cloudflare NAT 回源管理 %s\n 23. 用户管理\n  0. 退出\n", natOriginMenuBadge(nat.read(st).Label))
 		choice := ask("请选择", "")
 		switch choice {
 		case "0", "q":
 			return
 		case "22":
 			nat.run(st)
+			continue
+		case "23":
+			userMenu()
 			continue
 		}
 		if n, err := strconv.Atoi(choice); err != nil || n < 1 || n > 21 || strconv.Itoa(n) != choice {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 )
@@ -153,20 +154,42 @@ type State struct {
 }
 
 func loadState() *State {
-	st := &State{}
-	if b, err := os.ReadFile(statePath); err == nil {
-		if err := json.Unmarshal(b, st); err != nil {
-			die("状态文件 %s 损坏: %v", statePath, err)
-		}
+	st, err := loadStateStrict()
+	if err != nil {
+		die("%v", err)
 	}
 	return st
 }
 
-func (s *State) save() {
-	b, _ := json.MarshalIndent(s, "", "  ")
-	if err := writeFileAtomic(statePath, b, 0600); err != nil {
-		die("保存状态失败: %v", err)
+func loadStateStrict() (*State, error) {
+	st := &State{}
+	data, err := os.ReadFile(statePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return st, nil
 	}
+	if err != nil || json.Unmarshal(data, st) != nil {
+		return nil, errors.New("无法读取有效的 dun 状态文件")
+	}
+	return st, nil
+}
+
+func (s *State) save() {
+	unlock, err := lockDunConfig()
+	if err != nil {
+		die("%v", err)
+	}
+	defer unlock()
+	if err := s.saveLocked(); err != nil {
+		die("%v", err)
+	}
+}
+
+func (s *State) saveLocked() error {
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil || writeNATOriginFile(statePath, data, 0600) != nil {
+		return errors.New("无法保存 dun 状态文件")
+	}
+	return nil
 }
 
 func (s *State) installed() bool {

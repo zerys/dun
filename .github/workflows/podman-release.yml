@@ -41,6 +41,8 @@ jobs:
           cd dist
           LC_ALL=C file dun-linux-amd64 | grep -E 'ELF 64-bit.*x86-64.*statically linked'
           test "$(./dun-linux-amd64 version)" = "dun $version"
+          ./dun-linux-amd64 user help > /dev/null
+          ./dun-linux-amd64 api help > /dev/null
           sha256sum dun-linux-amd64 > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Save verified release files
@@ -76,6 +78,10 @@ jobs:
           sha256sum --check SHA256SUMS
           cat > release-notes.md <<EOF
           基于上游 ${GITHUB_REF_NAME%-podman.*}，提供 Linux amd64 构建。
+
+          主菜单 23 新增用户管理，并提供 dun user 和 dun api 命令。新增账号复用现有入站，拥有独立凭据、订阅和有效期。远程管理 API 默认停用，启用后复用 Cloudflare NAT HTTPS 回源链路。
+
+          [多用户管理、HTTPS API 与升级回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/users.md)
 
           使用 \`dun nat-origin status\` 检查已保存的 Cloudflare 凭据，再用 \`dun nat-origin setup --gateway <实际观测的 TCP 对端 IP>\` 为现有 WS 节点自动配置证书、systemd 和主机级 Cloudflare 规则。提供密钥轮换和回滚命令。
 

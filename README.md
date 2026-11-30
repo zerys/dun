@@ -8,8 +8,10 @@
 
 以 root 身份运行 `dun`，选择主菜单 `22. Cloudflare NAT 回源管理`。菜单提供启用、健康检查、密钥轮换和停用回滚。脚本仍可使用 `dun nat-origin`。从已启用的 `.3` 升级时，校验并替换二进制后只需重启 `dun.service`，直接沿用原有证书、密钥和 Cloudflare 规则。
 
-- [v1.1.5-podman.4 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.4) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.4/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.4/SHA256SUMS)
-- [部署与升级指南](docs/podman-nat.md) · [交互式管理](docs/podman-nat.md#交互式管理)
+运行 `dun` 后选择 `23. 用户管理`，可给现有入站添加独立账号、授权协议、设置有效期及获取专属订阅。也可用 `dun user` 管理。远程 HTTPS API 默认停用，由管理员通过菜单或 `dun api` 启用。
+
+- [v1.1.5-podman.5 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.5) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.5/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.5/SHA256SUMS)
+- [NAT 部署与升级](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
 定制版通过 Fork 的指定版本更新。启用 NAT 回源后，定制版会拦截 `dun upgrade` 等可能覆盖二进制或恢复 Flexible 的操作。上游安装脚本可能绕过这些检查，使用后会覆盖定制版。
 
@@ -228,6 +230,7 @@ dun route rm 2
 | 20 | 全部卸载 |
 | 21 | 出站分流：WARP、导入落地代理、分流规则、其他流量走哪、测出口 |
 | 22 | Cloudflare NAT 回源管理，查看状态、启用、轮换密钥及停用 |
+| 23 | 用户管理，维护独立节点、订阅、有效期及远程 HTTPS API |
 | 22 | Cloudflare NAT 回源管理，启用、检查、轮换密钥和停用回滚 |
 
 ## 常见问题
