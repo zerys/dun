@@ -2,6 +2,8 @@
 
 上游 `v1.1.5` 的 CF WS 回源监听器按 TCP 对端地址检查 Cloudflare IP 网段。部分容器端口转发会把 TCP 对端改成容器网关，使原版 dun 在返回 HTTP 响应前关闭连接，Cloudflare 可能因此返回 520。通过外部请求与 `ss` 的时间关联确认这一现象后，再考虑启用兼容模式。
 
+普通公网 VPS 及容器可以单独使用本地用户管理和独立 HTTPS 管理接口。需要管理接入时，见 [多用户管理与 HTTPS API](users.md#启用远程管理-api)。
+
 兼容模式默认关闭。启用后，原 CF WS 监听端口改用 HTTPS。Cloudflare IP 网段仍按上游规则放行，其他对端必须同时匹配配置的单个网关 IP、`.ws.host` 和唯一有效的 `X-Dun-Origin-Auth` 密钥。放行的请求进入原有 WS、订阅或伪装站路由前会移除这个请求头。配置缺失或无效时，dun 保留原有 HTTP 监听和 Cloudflare IP 校验，并在提供了无效配置时记录诊断信息。
 
 Cloudflare 使用 Full (strict) 验证回源证书。静态请求头仍是可重放的凭据，能从相同网关发起请求的人在拿到密钥后可冒用它。将密钥和私钥保存在仅管理员可读的位置，发现泄露时及时轮换。
@@ -39,7 +41,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `.1` 至 `.5` 首次安装 `.6` 时，先核对标签和构建结果。SHA256 用于核对下载文件与发布资产。在 root shell 中执行以下命令，并记下显示的备份目录。 [v1.1.5-podman.6 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.6)
+从上游 `1.1.5` 或定制版 `.1` 至 `.5` 首次安装增强版时，可使用以下步骤安装 `.7`。已经运行 `.6` 的系统也可使用定制版升级菜单。SHA256 用于核对下载文件与发布资产。手工安装时，在 root shell 中执行以下命令，并记下显示的备份目录。[v1.1.5-podman.7 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.7) · [定制版自升级](upgrade.md)
 
 ```sh
 (
@@ -51,7 +53,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.6
+  tag=v1.1.5-podman.7
   release="https://github.com/zerys/dun/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS" "$download_dir/DUN-COMPAT.json"; rmdir -- "$download_dir"' EXIT
@@ -65,7 +67,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   backup=$(mktemp -d /root/dun-pre-podman.XXXXXX)
   cp -p -- /usr/local/bin/dun "$backup/dun"
   cp -p -- /etc/dun/state.json /etc/dun/sing-box.json "$backup/"
-  for file in /etc/dun/users.json /etc/dun/user-api.sha256 /etc/dun/cf.json /etc/dun/acme-account.key; do
+  for file in /etc/dun/users.json /etc/dun/user-api.sha256 /etc/dun/user-api-https.json /etc/dun/cf.json /etc/dun/acme-account.key; do
     if [ -f "$file" ]; then
       cp -p -- "$file" "$backup/"
     fi

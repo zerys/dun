@@ -139,6 +139,9 @@ func checkUserDowngrade(st *State) error {
 	if err := checkUserAPIDisabled(); err != nil {
 		return err
 	}
+	if _, err := os.Lstat(userAPIHTTPSPath); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("请先撤下独立管理 API HTTPS 配置并重启 dun")
+	}
 	if !exists(store.registry) {
 		return nil
 	}

@@ -86,7 +86,7 @@ jobs:
 
           [定制版升级与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
 
-          主菜单 23 新增用户管理，并提供 dun user 和 dun api 命令。新增账号复用现有入站，拥有独立凭据、订阅和有效期。远程管理 API 默认停用，启用后复用 Cloudflare NAT HTTPS 回源链路。
+          普通 Linux VPS 可独立使用多用户管理和管理 API。管理 API 默认停用，可由独立 HTTPS 监听器提供，也可继续复用已有的 Cloudflare NAT HTTPS 回源，使用相同路径和 Bearer Token。
 
           [多用户管理、HTTPS API 与升级回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/users.md)
 

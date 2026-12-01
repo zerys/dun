@@ -8,6 +8,23 @@ import (
 	"testing"
 )
 
+func TestUpgradeKeepsDirectAPITransportCompatible(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "user-api-https.json")
+	old, next := mustUpgradeVersion(t, "1.1.5-podman.6"), mustUpgradeVersion(t, "1.1.5-podman.7")
+	if err := checkUpgradeAPIVersion(old, config); err != nil {
+		t.Fatalf("old binary should remain eligible without direct API settings: %v", err)
+	}
+	if err := os.WriteFile(config, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpgradeAPIVersion(old, config); err == nil {
+		t.Fatal("old binary accepted despite direct API settings")
+	}
+	if err := checkUpgradeAPIVersion(next, config); err != nil {
+		t.Fatalf("direct API settings should not change the transport compatibility floor: %v", err)
+	}
+}
+
 func TestUpgradePreservesCurrentDataAndBinaryOnlyRollback(t *testing.T) {
 	u, data, calls := testDunUpdater(t)
 	old, next := mustUpgradeVersion(t, "1.1.5-podman.6"), mustUpgradeVersion(t, "1.1.5-podman.7")

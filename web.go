@@ -101,10 +101,14 @@ func proxyHandler(raw string) http.Handler {
 	}
 }
 
-func siteHandler(st *State, ws bool, nat *natOrigin) http.Handler {
+func productionUserAPI() *userAPIHandler {
 	api := newUserAPIHandler(checkUserAPIDigest, runAPIUserRequest)
 	api.configured = userAPICredentialStatus
-	return siteHandlerWithUserAPI(st, ws, nat, api)
+	return api
+}
+
+func siteHandler(st *State, ws bool, nat *natOrigin) http.Handler {
+	return siteHandlerWithUserAPI(st, ws, nat, productionUserAPI())
 }
 
 func siteHandlerWithUserAPI(st *State, ws bool, nat *natOrigin, userAPI *userAPIHandler) http.Handler {
@@ -174,7 +178,11 @@ func siteHandlerWithUserAPI(st *State, ws bool, nat *natOrigin, userAPI *userAPI
 }
 
 func wsOriginServer(st *State, nat *natOrigin) *http.Server {
-	srv := &http.Server{Handler: siteHandler(st, true, nat), ReadHeaderTimeout: 15 * time.Second, ErrorLog: quietLog}
+	return wsOriginServerWithUserAPI(st, nat, productionUserAPI())
+}
+
+func wsOriginServerWithUserAPI(st *State, nat *natOrigin, api *userAPIHandler) *http.Server {
+	srv := &http.Server{Handler: siteHandlerWithUserAPI(st, true, nat, api), ReadHeaderTimeout: 15 * time.Second, ErrorLog: quietLog}
 	if nat != nil {
 		srv.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{nat.cert}}
 		srv.Protocols = new(http.Protocols)
@@ -201,11 +209,12 @@ func serveSub(w http.ResponseWriter, clash bool) {
 func serve() {
 	detectOS()
 	st := loadState()
+	api := productionUserAPI()
 	errs := make(chan error, 4)
 	if st.Reality != nil && st.TLS != nil {
 		ch := &certHolder{}
 		srv := &http.Server{
-			Handler:           siteHandler(st, false, nil),
+			Handler:           siteHandlerWithUserAPI(st, false, nil, api),
 			TLSConfig:         &tls.Config{GetCertificate: ch.get, MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}},
 			ReadHeaderTimeout: 15 * time.Second,
 			ErrorLog:          quietLog,
@@ -225,7 +234,7 @@ func serve() {
 		if err != nil {
 			log.Printf("WS NAT 回源兼容未启用: %v", err)
 		}
-		srv := wsOriginServer(st, nat)
+		srv := wsOriginServerWithUserAPI(st, nat, api)
 		ln, err := net.Listen("tcp", fmt.Sprintf(":%d", st.WS.Port))
 		if err != nil {
 			log.Fatalf("WS 端口监听失败: %v", err)
@@ -239,6 +248,9 @@ func serve() {
 		}()
 		go wetestLoop()
 	}
+	if st.installed() {
+		startDirectUserAPI(api)
+	}
 	go userExpiryLoop()
 	go renewLoop()
 	go rulesLoop()
@@ -251,6 +263,21 @@ func serve() {
 		select {}
 	}
 	log.Fatal(<-errs)
+}
+
+func startDirectUserAPI(api *userAPIHandler) {
+	cfg, err := loadUserAPIHTTPSConfig()
+	if err != nil {
+		log.Printf("独立管理 API HTTPS 未启动：%v", err)
+		return
+	}
+	if cfg != nil {
+		go func() {
+			if err := cfg.serve(api); err != nil {
+				log.Printf("独立管理 API HTTPS 已停止：%v", err)
+			}
+		}()
+	}
 }
 
 func wetestLoop() {

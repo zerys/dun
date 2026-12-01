@@ -99,6 +99,9 @@ func runningUpgradeVersion(binary string) (upgradeVersion, error) {
 }
 
 func inspectUpgradeBinary(binary string, want upgradeVersion) (upgradeManifest, error) {
+	if err := checkUpgradeAPIVersion(want, userAPIHTTPSPath); err != nil {
+		return upgradeManifest{}, err
+	}
 	got, err := runningUpgradeVersion(binary)
 	if err != nil || got.compare(want) != 0 {
 		return upgradeManifest{}, errors.New("二进制版本与目标发布标签不匹配")
@@ -132,6 +135,17 @@ func inspectUpgradeBinary(binary string, want upgradeVersion) (upgradeManifest, 
 		return upgradeManifest{}, errors.New("目标二进制无法读取当前部署数据")
 	}
 	return manifest, nil
+}
+
+func checkUpgradeAPIVersion(target upgradeVersion, configPath string) error {
+	floor, _ := parseUpgradeVersion("1.1.5-podman.7")
+	if target.compare(floor) >= 0 {
+		return nil
+	}
+	if _, err := os.Lstat(configPath); !errors.Is(err, os.ErrNotExist) {
+		return errors.New("此版本不支持独立管理 API HTTPS 配置，请先按指南撤下该配置再回滚")
+	}
+	return nil
 }
 
 func (u dunUpdater) pendingPath() string { return filepath.Join(u.backups.Dir, "pending.json") }
@@ -267,6 +281,9 @@ func readUpgradeData() (*State, *natOriginExisting, *natOriginJournal, error) {
 	if _, err := userAPICredentialStatus(); err != nil {
 		return nil, nil, nil, err
 	}
+	if _, err := loadUserAPIHTTPSConfig(); err != nil {
+		return nil, nil, nil, err
+	}
 	local := defaultNATOriginLocalPaths()
 	j, err := readNATOriginJournal(local.Backup)
 	if err != nil {
@@ -344,6 +361,15 @@ func checkUpgradeHealth(public bool) error {
 	}
 	if err != nil {
 		return err
+	}
+	direct, err := loadUserAPIHTTPSConfig()
+	if err != nil {
+		return err
+	}
+	if direct != nil {
+		if err := direct.verify(); err != nil {
+			return fmt.Errorf("独立管理 API HTTPS 检查失败：%w", err)
+		}
 	}
 	if nat == nil {
 		return nil

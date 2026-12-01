@@ -68,7 +68,7 @@ func systemUpgradeBackups() upgradeBackupStore {
 	return upgradeBackupStore{
 		Dir: filepath.Join(baseDir, "upgrade-backups"), Binary: selfPath,
 		Files: []upgradeBackupSource{
-			{statePath, true}, {sbConf, true}, {userRegistryPath, false}, {userAPIDigestFile, false},
+			{statePath, true}, {sbConf, true}, {userRegistryPath, false}, {userAPIDigestFile, false}, {userAPIHTTPSPath, false},
 			{cfPath, false}, {nat.Environment, false}, {nat.Backup, false}, {nat.Cert, false}, {nat.Key, false},
 			{certFile, false}, {keyFile, false}, {acmeKeyPath, false}, {customPath, false}, {linksPath, false},
 			{"/etc/systemd/system/dun.service", false}, {"/etc/systemd/system/dun-sb.service", false},

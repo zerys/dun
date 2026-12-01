@@ -1,16 +1,14 @@
 # dun 盾
 
-## Podman / NAT 兼容版
+## dun 增强版
 
-`podman` 分支基于上游 `v1.1.5`，面向已经运行 dun 的 Linux amd64、systemd 容器。如果端口转发把 Cloudflare WS 回源连接的 TCP 对端改成了容器网关，原版 dun 可能断开连接，导致 Cloudflare 返回 HTTP 520。
+`podman` 分支基于上游 `v1.1.5`，面向能够运行 dun 的 Linux VPS，包括普通 Debian KVM、LXC 和 Podman。增强版提供 Linux amd64 预编译文件。
 
-兼容模式默认关闭。启用时，Cloudflare 须对该 WS 主机使用 **Full (strict)** HTTPS 回源。dun 保留原有 Cloudflare IP 校验，并允许同时匹配指定网关、WS 主机名和独立回源密钥的 HTTPS 请求。
+运行 `dun` 后选择 `23. 用户管理`，可给现有入站添加独立账号、授权协议和设置有效期。有订阅站点时可获取专属订阅。也可用 `dun user` 管理。远程 HTTPS API 默认停用，可通过 dun 自带的 HTTPS 监听器或现有 HTTPS 站点启用。Reality、AnyTLS 或 Hysteria2 单独安装时也可使用此接入方式。[用户管理和 HTTPS API](docs/users.md)
 
-以 root 身份运行 `dun`，选择主菜单 `22. Cloudflare NAT 回源管理`。菜单提供启用、健康检查、密钥轮换和停用回滚。脚本仍可使用 `dun nat-origin`。
+`22. Cloudflare NAT 回源管理` 单独处理 CF WS 端口转发改变 TCP 对端的情况，默认关闭。启用时，Cloudflare 对该主机使用 **Full (strict)**。dun 保留原有 Cloudflare IP 校验，并验证经指定网关到达的请求所携带的主机名及独立回源密钥。脚本可用 `dun nat-origin`。[NAT 部署](docs/podman-nat.md)
 
-运行 `dun` 后选择 `23. 用户管理`，可给现有入站添加独立账号、授权协议、设置有效期及获取专属订阅。也可用 `dun user` 管理。远程 HTTPS API 默认停用，由管理员通过菜单或 `dun api` 启用。
-
-- [v1.1.5-podman.6 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.6) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/SHA256SUMS) · [DUN-COMPAT.json](https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/DUN-COMPAT.json)
+- [v1.1.5-podman.7 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.7) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/SHA256SUMS) · [DUN-COMPAT.json](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/DUN-COMPAT.json)
 - [NAT 部署](docs/podman-nat.md) · [定制版自升级](docs/upgrade.md) · [用户管理和 HTTPS API](docs/users.md)
 
 定制版从 `zerys/dun` 的 GitHub Releases 获取更新，包括 Podman 预发行版。主菜单 `19` 和 `dun upgrade` 提供检查、更新和回滚，兼容升级时可保持 NAT 回源启用。`dun update` 用于更新 sing-box。上游安装脚本会覆盖定制版。
@@ -25,7 +23,7 @@ dun 是一个 Go 写的单文件程序。节点由官方 sing-box 跑，伪装�
 
 ## 快速开始
 
-以下命令用于安装上游发行版。已有 dun 的容器可按 [Podman/NAT 部署指南](docs/podman-nat.md) 校验和替换二进制，沿用现有节点配置。
+以下命令用于安装上游发行版。已有 dun 的 VPS 可按发布指南校验和替换二进制，沿用现有节点配置。[首次安装增强版](docs/podman-nat.md#下载校验和备份)
 
 准备三样东西：
 

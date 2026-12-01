@@ -85,6 +85,7 @@ func userAPICommand(args []string) error {
 	if len(args) == 0 || len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help") {
 		fmt.Println("dun api status | enable | disable | rotate | help")
 		fmt.Printf("管理请求 HTTPS POST %s，使用 Authorization: Bearer <API_TOKEN>\n", userAPIPath)
+		fmt.Println("配置 /etc/dun/user-api-https.json 可使用独立 HTTPS，已有 Cloudflare NAT HTTPS 接入也可继续使用")
 		fmt.Println("使用 action=help 查看请求格式；写请求需提供唯一 request_id 或 Idempotency-Key")
 		return nil
 	}
@@ -98,17 +99,21 @@ func userAPICommand(args []string) error {
 			return err
 		}
 		if !enabled {
+			cfg, err := loadUserAPIHTTPSConfig()
+			if err != nil {
+				return err
+			}
 			fmt.Println("远程管理 API 已停用")
+			if cfg != nil {
+				fmt.Printf("独立 HTTPS 已配置，入口为 %s%s\n", cfg.url(), userAPIPath)
+			}
 			return nil
 		}
-		st, err := loadStateStrict()
+		endpoint, mode, err := activeUserAPIEndpoint()
 		if err != nil {
-			return err
+			return fmt.Errorf("管理 API 已配置，HTTPS 接入检查失败：%w", err)
 		}
-		if err := checkUserAPIOrigin(st); err != nil {
-			return fmt.Errorf("管理 API 已配置，HTTPS 回源检查失败：%w", err)
-		}
-		fmt.Printf("远程管理 API 已启用，本地 HTTPS 和 Cloudflare Full (strict) 已核验，入口为 https://%s%s\n", st.WS.Host, userAPIPath)
+		fmt.Printf("远程管理 API 已启用，%s，入口为 %s\n", mode, endpoint)
 		return nil
 	}
 	if command != "enable" && command != "disable" && command != "rotate" {
@@ -142,11 +147,7 @@ func userAPICommand(args []string) error {
 		if enabled {
 			return errors.New("管理 API 已启用，需要新 Token 时使用 dun api rotate")
 		}
-		st, err := loadStateStrict()
-		if err != nil {
-			return err
-		}
-		if err := checkUserAPIOrigin(st); err != nil {
+		if _, _, err := activeUserAPIEndpoint(); err != nil {
 			return err
 		}
 	} else if !enabled {
@@ -160,9 +161,37 @@ func userAPICommand(args []string) error {
 	return nil
 }
 
+func activeUserAPIEndpoint() (string, string, error) {
+	st, err := loadStateStrict()
+	if err != nil {
+		return "", "", err
+	}
+	cfg, err := loadUserAPIHTTPSConfig()
+	if err != nil {
+		return "", "", err
+	}
+	return checkUserAPIEndpoint(st, cfg, (*userAPIHTTPSConfig).verify, checkUserAPIOrigin)
+}
+
+func checkUserAPIEndpoint(st *State, cfg *userAPIHTTPSConfig, verifyDirect func(*userAPIHTTPSConfig) error, verifyNAT func(*State) error) (string, string, error) {
+	if cfg != nil {
+		if st == nil || !st.installed() {
+			return "", "", errors.New("管理 API 需要已安装的 dun 入站协议")
+		}
+		if err := verifyDirect(cfg); err != nil {
+			return "", "", fmt.Errorf("独立 HTTPS 检查失败，请核对配置、重启 dun 服务后重试：%w", err)
+		}
+		return cfg.url() + userAPIPath, "独立 HTTPS 监听已核验", nil
+	}
+	if err := verifyNAT(st); err != nil {
+		return "", "", err
+	}
+	return "https://" + st.WS.Host + userAPIPath, "本地 HTTPS 和 Cloudflare Full (strict) 已核验", nil
+}
+
 func checkUserAPIOrigin(st *State) error {
 	if !hasNATOriginWS(st) || !validNATOriginHostname(st.WS.Host) || !natCFID.MatchString(st.Zone.ID) {
-		return errors.New("管理 API 需要已配置 Cloudflare WS 主机")
+		return errors.New("暂无可用管理 API 接入，请配置独立 HTTPS 或检查既有 Cloudflare NAT HTTPS 回源，详见 dun api help")
 	}
 	detectOS()
 	if initSys != "systemd" {
