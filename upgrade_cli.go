@@ -38,6 +38,10 @@ func upgradeCommand(args []string) error {
 			fmt.Println("dun upgrade data OK")
 			return nil
 		}
+	case "migrate-upstream":
+		if len(args) == 1 {
+			return migrateUpstreamDun()
+		}
 	case "check", "latest", "list":
 		if len(args) != 1 {
 			break
@@ -221,7 +225,7 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 	if chosen == nil {
 		return false, errors.New("没有找到可以回滚的本地备份")
 	}
-	target, err := parseUpgradeVersion(chosen.Tag)
+	target, err := parseUpgradeBackupVersion(chosen.Tag)
 	if err != nil {
 		return false, err
 	}
@@ -251,6 +255,9 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 		return false, err
 	}
 	if pending != nil {
+		if target.upstream {
+			u.rollbackHealth = checkUpstreamMigrationHealth
+		}
 		if err := u.restoreInterrupted(chosen); err != nil {
 			return false, err
 		}
@@ -259,6 +266,15 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 		}
 		ok("已恢复未完成升级前的版本 %s", chosen.Tag)
 		return true, nil
+	}
+	if target.upstream {
+		if err := checkUpstreamMigrationFiles(upstreamMigrationFiles()); err != nil {
+			return false, err
+		}
+		if err := u.backups.verifyDataUnchanged(chosen); err != nil {
+			return false, errors.New("初次迁移后的配置已变化，无法安全切回原版，请保留当前配置和迁移备份")
+		}
+		u.health = checkUpstreamMigrationHealth
 	}
 	if err := u.backups.checkSpace(chosen.Size); err != nil {
 		return false, err

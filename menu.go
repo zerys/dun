@@ -133,6 +133,7 @@ func changePort(st *State) {
 		defer unlock()
 	}
 	oldPort, oldPub := curPorts(st, k)
+	oldSub := subBase(st)
 	var port int
 	if k == "hy2" {
 		port = askUDPPort(st, oldPort)
@@ -173,7 +174,25 @@ func changePort(st *State) {
 		ok("CF 回源端口已同步成 %d；客户端还是连 CF 的 443，链接不用换", pub)
 		return
 	}
+	if subMoved(st, oldSub) {
+		ok("端口已改成 %d", port)
+		return
+	}
 	ok("端口已改成 %d，订阅会自动更新，单独导入的链接要重新导入", port)
+}
+
+func subMoved(st *State, old string) bool {
+	now := subBase(st)
+	if old == "" || now == "" || now == old {
+		return false
+	}
+	warn("订阅地址变了，客户端里的旧订阅更新不了，要删掉重新导入：")
+	fmt.Println("  " + now + "/sub")
+	fmt.Println("  " + now + "/clash")
+	if st.WS == nil {
+		info("没装 CF WS 时订阅走 Reality 的端口，以后再改 Reality 端口还会变；装上 CF WS 后订阅走 CF 域名，不跟端口走")
+	}
+	return true
 }
 
 func resetSecret(st *State) {
@@ -204,8 +223,10 @@ func removeOne(st *State) {
 	if k == "" || !confirm("确定卸载 "+protoLabel(k)+"？", false) {
 		return
 	}
+	oldSub := subBase(st)
 	map[string]func(*State){"reality": removeReality, "anytls": removeAnyTLS, "ws": removeWS,
 		"hy2": removeHy2}[k](st)
+	subMoved(st, oldSub)
 }
 
 func serviceMenu() {

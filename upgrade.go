@@ -91,11 +91,30 @@ func runningUpgradeVersion(binary string) (upgradeVersion, error) {
 	if err != nil {
 		return upgradeVersion{}, err
 	}
-	return parseUpgradeVersionOutput(string(out))
+	installed, err := parseUpgradeVersionOutput(string(out))
+	if err != nil {
+		return upgradeVersion{}, err
+	}
+	if installed.upstream {
+		f, stat, err := openUpgradeRegular(binary)
+		if err != nil {
+			return upgradeVersion{}, errors.New("无法核对原版 dun 的本地二进制")
+		}
+		sha, _, err := hashUpgradeFile(io.Discard, f, stat.Size(), maxUpgradeBinarySize)
+		if err != nil || sha != upstreamUpgradeHashes[installed.String()] {
+			return upgradeVersion{}, errors.New("原版 dun 二进制与上游官方 Linux amd64 发布校验值不符")
+		}
+	}
+	return installed, nil
 }
 
 func parseUpgradeVersionOutput(output string) (upgradeVersion, error) {
 	label, raw, found := strings.Cut(output, " ")
+	if label == "dun" {
+		if ver, ok := parseUpstreamVersion(raw); ok {
+			return ver, nil
+		}
+	}
 	parsed, err := parseUpgradeVersion(raw)
 	if !found || err != nil || productVersionLine(parsed.String()) != label+" "+raw {
 		return upgradeVersion{}, errors.New("无法确认二进制的 dun-helper 版本及发行系列")
@@ -110,6 +129,12 @@ func inspectUpgradeBinary(binary string, want upgradeVersion) (upgradeManifest, 
 	got, err := runningUpgradeVersion(binary)
 	if err != nil || got.compare(want) != 0 {
 		return upgradeManifest{}, errors.New("二进制版本与目标发布标签不匹配")
+	}
+	if got.upstream {
+		if err := checkUpstreamMigrationFiles(upstreamMigrationFiles()); err != nil {
+			return upgradeManifest{}, err
+		}
+		return currentUpgradeManifest(got.String()), nil
 	}
 	if got.String() == legacyUpgradeTag {
 		// .5 predates the manifest. Only the already published, exact binary
@@ -154,21 +179,25 @@ func checkUpgradeAPIVersion(target upgradeVersion, configPath string) error {
 }
 
 func checkUpgradeBackupVersion(target, current upgradeVersion, backups []upgradeBackup) error {
-	bridge, _ := parseUpgradeVersion(upgradeBridgeTag)
-	if target.compare(bridge) >= 0 {
-		return nil
+	if target.upstream {
+		return nil // Original releases have no upgrade backup index to read.
 	}
+	bridge, _ := parseUpgradeVersion(upgradeBridgeTag)
+	migrationFloor, _ := parseUpgradeVersion("1.1.6-helper.1-rc.1")
 	// Older updaters stop reading the backup index at an unrecognized helper tag.
 	unsupported := errors.New("此版本无法读取 helper 系列升级备份，请选择迁移版或更新版本的备份")
-	if current.helper {
+	if target.compare(bridge) < 0 && current.helper {
 		return unsupported
 	}
 	for _, backup := range backups {
-		parsed, err := parseUpgradeVersion(backup.Tag)
+		parsed, err := parseUpgradeBackupVersion(backup.Tag)
 		if err != nil {
 			return err
 		}
-		if parsed.helper {
+		if parsed.upstream && target.compare(migrationFloor) < 0 {
+			return errors.New("此版本无法读取原版迁移备份，请选择支持原版迁移的版本")
+		}
+		if parsed.helper && target.compare(bridge) < 0 {
 			return unsupported
 		}
 	}
@@ -189,7 +218,7 @@ func (u dunUpdater) pending() (*upgradePending, error) {
 	if json.Unmarshal(f.Data, &state) != nil || !upgradeBackupIDPattern.MatchString(state.BackupID) {
 		return nil, errors.New("升级事务记录无效，请保留备份并检查")
 	}
-	if _, err := parseUpgradeVersion(state.Target); err != nil {
+	if _, err := parseUpgradeBackupVersion(state.Target); err != nil {
 		return nil, errors.New("升级事务的目标版本无效")
 	}
 	return &state, nil
@@ -264,7 +293,7 @@ func (u dunUpdater) restoreInterrupted(backup *upgradeBackup) error {
 	if err := u.backups.verifyDataUnchanged(backup); err != nil {
 		return errors.New("本地配置或用户数据已变化，已阻止自动回退，请先核对备份和当前文件")
 	}
-	ver, err := parseUpgradeVersion(backup.Tag)
+	ver, err := parseUpgradeBackupVersion(backup.Tag)
 	if err != nil {
 		return err
 	}

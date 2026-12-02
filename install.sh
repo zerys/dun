@@ -22,9 +22,16 @@ fail() {
 
 usage() {
     printf '%s\n' '用法：sh install.sh [vX.Y.Z-helper.N[-rc.N]]' \
-        '省略版本时只使用 zerys/dun-helper 最新正式发布。已有 dun 请使用定制升级或迁移指南。'
+        '      sh install.sh --migrate [vX.Y.Z-helper.N[-rc.N]]' \
+        '省略版本时只使用 zerys/dun-helper 最新正式发布。' \
+        '--migrate 仅迁移 systemd 上的上游 dun 1.1.5 或 1.1.6。已使用定制版时请运行 dun upgrade。'
 }
 
+migrate=no
+if [ "${1:-}" = --migrate ]; then
+    migrate=yes
+    shift
+fi
 if [ "$#" -gt 1 ]; then
     usage >&2
     exit 1
@@ -73,11 +80,6 @@ ensure_fresh_install() {
     done
 }
 
-ensure_fresh_install
-if ! ( : <"$tty" ) 2>/dev/null; then
-    fail '请在交互式终端运行安装器'
-fi
-
 # Only operate in a root-owned, non-symlink installation directory.
 [ -d "$bindir" ] && [ ! -L "$bindir" ] || fail '安装目录不存在或为符号链接'
 for dir in "${bindir%/*}" "$bindir"; do
@@ -86,6 +88,32 @@ for dir in "${bindir%/*}" "$bindir"; do
     mode=$(stat -c '%a' "$dir") || fail '无法检查安装目录权限'
     [ "$owner" = 0 ] && [ "$((0$mode & 022))" -eq 0 ] || fail '安装目录需由 root 拥有，且其他用户不可写'
 done
+
+ensure_migration_source() {
+    [ "$manager" = systemd ] || fail '迁移需要正在运行的 systemd'
+    [ -f "$target" ] && [ ! -L "$target" ] && [ -x "$target" ] || fail '找不到可迁移的现有 dun 二进制'
+    [ -d "$configdir" ] && [ ! -L "$configdir" ] || fail '找不到可迁移的 dun 配置目录'
+    for config in state.json sing-box.json; do
+        [ -f "$configdir/$config" ] && [ ! -L "$configdir/$config" ] || fail "迁移需要本地 $config"
+    done
+    owner=$(stat -c '%u' "$target") || fail '无法检查现有 dun 二进制归属'
+    mode=$(stat -c '%a' "$target") || fail '无法检查现有 dun 二进制权限'
+    [ "$owner" = 0 ] && [ "$((0$mode & 07022))" -eq 0 ] || fail '现有 dun 二进制的归属或权限不安全'
+    installed=$("$target" version </dev/null 2>/dev/null) || fail '无法确认现有 dun 版本'
+    case "$installed" in
+        'dun 1.1.5'|'dun 1.1.6') ;;
+        *) fail '仅可迁移上游 dun 1.1.5 或 1.1.6，已使用定制版时请运行 dun upgrade' ;;
+    esac
+}
+
+if [ "$migrate" = yes ]; then
+    ensure_migration_source
+else
+    ensure_fresh_install
+fi
+if ! ( : <"$tty" ) 2>/dev/null; then
+    fail '请在交互式终端运行安装器'
+fi
 
 tag=${1:-}
 if [ -z "$tag" ]; then
@@ -167,6 +195,12 @@ reported=$("$staged/dun-linux-amd64" version </dev/null 2>/dev/null) || fail '�
 [ "$reported" = "dun-helper $version" ] || fail '候选二进制报告的版本与发行标签不符'
 "$staged/dun-linux-amd64" upgrade manifest </dev/null >"$staged/generated-manifest" 2>/dev/null || fail '候选二进制无法生成兼容性清单'
 cmp -s "$staged/generated-manifest" "$staged/DUN-COMPAT.json" || fail '兼容性清单与候选二进制不符'
+
+if [ "$migrate" = yes ]; then
+    # The verified candidate owns the migration lock, checks, snapshot and recovery.
+    "$staged/dun-linux-amd64" upgrade migrate-upstream <"$tty"
+    exit 0
+fi
 
 ensure_fresh_install
 # Publishing through an exclusive hard link prevents clobbering an installation made during the download.

@@ -192,7 +192,7 @@ func upgradeDiskSpace(path string) (bytes, dev uint64, err error) {
 }
 
 func (store upgradeBackupStore) create(tag string) (*upgradeBackup, error) {
-	if _, err := parseUpgradeVersion(tag); err != nil {
+	if _, err := parseUpgradeBackupVersion(tag); err != nil {
 		return nil, err
 	}
 	if err := store.ensureDirectory(); err != nil {
@@ -379,7 +379,7 @@ func (store upgradeBackupStore) read(id string) (*upgradeBackup, error) {
 		item.Mode&0100 == 0 || item.Mode != item.Mode.Perm() || !validUpgradeBackupDigest(item.SHA256) || len(item.Files) > upgradeBackupFileCount {
 		return nil, errors.New("升级备份清单无效")
 	}
-	if _, err := parseUpgradeVersion(item.Tag); err != nil {
+	if _, err := parseUpgradeBackupVersion(item.Tag); err != nil {
 		return nil, errors.New("升级备份清单版本无效")
 	}
 	item.Binary = filepath.Join(dir, upgradeBackupBinaryName)

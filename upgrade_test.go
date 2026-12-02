@@ -44,8 +44,8 @@ func TestUpgradeMigratesThroughBridgeAndKeepsCurrentUserState(t *testing.T) {
 	u, data, calls := testDunUpdater(t)
 	legacy := mustUpgradeVersion(t, "1.1.5-podman.7")
 	bridge := mustUpgradeVersion(t, upgradeBridgeTag)
-	candidate := mustUpgradeVersion(t, "1.1.5-helper.1-rc.1")
-	stable := mustUpgradeVersion(t, "1.1.5-helper.1")
+	candidate := mustUpgradeVersion(t, "1.1.6-helper.1-rc.1")
+	stable := mustUpgradeVersion(t, "1.1.6-helper.1")
 	if err := os.WriteFile(u.backups.Binary, []byte(legacy.String()), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,6 @@
 # Podman/NAT 下的 Cloudflare WS 回源
 
-上游 `v1.1.5` 的 CF WS 回源监听器按 TCP 对端地址检查 Cloudflare IP 网段。部分容器端口转发会把 TCP 对端改成容器网关，使原版 dun 在返回 HTTP 响应前关闭连接，Cloudflare 可能因此返回 520。通过外部请求与 `ss` 的时间关联确认这一现象后，再考虑启用兼容模式。
+上游 dun 的 CF WS 回源监听器按 TCP 对端地址检查 Cloudflare IP 网段。部分容器端口转发会把 TCP 对端改成容器网关，使原版 dun 在返回 HTTP 响应前关闭连接，Cloudflare 可能因此返回 520。通过外部请求与 `ss` 的时间关联确认这一现象后，再考虑启用兼容模式。
 
 普通公网 VPS 及容器可以单独使用本地用户管理和独立 HTTPS 管理接口。需要管理接入时，见 [多用户管理与 HTTPS API](users.md#启用远程管理-api)。
 
@@ -10,7 +10,7 @@ Cloudflare 使用 Full (strict) 验证回源证书。静态请求头仍是可重
 
 ## 部署前检查
 
-本文以已经运行 dun `1.1.5`、使用 systemd 的 Linux amd64 容器为例。服务器仅需预编译文件和现有的轻量工具，配置中的主机名、端口和网关以实际观测为准。
+本文以使用 systemd 的 Linux amd64 容器和已有 CF WS 节点为例。服务器仅需预编译文件和现有的轻量工具，配置中的主机名、端口和网关以实际观测为准。
 
 ```sh
 uname -m
@@ -41,7 +41,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-已有 dun 的服务器可用以下步骤安装桥接版 `v1.1.5-podman.8`，用于从上游或旧定制版本接入新仓库。等发布页提供全部三个文件后再执行。仓库仍使用 `zerys/dun` 时，将下方 `repo` 改为 `zerys/dun`。仓库改名后请直接使用 `zerys/dun-helper`。在 root shell 中执行并记下显示的备份目录。[仓库迁移与版本选择](upgrade.md#从-podman-版本迁移)
+旧 Podman 定制版可用以下步骤安装已发布的桥接版 `v1.1.5-podman.8`，用于接入新仓库。在 root shell 中执行并记下显示的备份目录。已有上游原版节点时，使用原版迁移流程。[仓库迁移与版本选择](upgrade.md#从-podman-版本迁移) · [原版迁移](upgrade.md#从上游原版迁移)
 
 ```sh
 (

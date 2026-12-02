@@ -1,6 +1,6 @@
 # dun-helper
 
-dun-helper 是 [byJoey/dun](https://github.com/byJoey/dun) 的增强版，基于上游 `v1.1.5`，面向支持 dun 的 Linux VPS，包括普通 Debian KVM、LXC 和 Podman。维护分支为 `helper`，发行文件提供 Linux amd64 构建。已部署系统仍使用 `dun` 命令、`dun.service`、`dun-sb.service` 和 `/etc/dun`。
+dun-helper 是 byJoey/dun 的增强版，面向支持 dun 的 Linux VPS，包括普通 Debian KVM、LXC 和 Podman。`helper` 是维护分支，发行文件提供 Linux amd64 构建。已部署系统继续使用 `dun` 命令、`dun.service`、`dun-sb.service` 和 `/etc/dun`。当前候选版同步上游 `v1.1.6` 的两项改进。Reality 端口变更或卸载 CF WS 后，若订阅入口变化，dun 会提示并显示新地址。DNS 验证找不到 TXT 记录时，dun 会检查域名的 NS 委派。[上游 v1.1.6 发布说明](https://github.com/byJoey/dun/releases/tag/v1.1.6)
 
 ## 主要功能
 
@@ -12,21 +12,21 @@ dun-helper 是 [byJoey/dun](https://github.com/byJoey/dun) 的增强版，基于
 
 ## 安装和迁移
 
-已运行 `.6` 或 `.7` 的系统先按迁移指南安装桥接版 `.8`。仓库改名后仍运行旧版的系统，请从新仓库手工校验并安装 `.8`。[仓库迁移步骤](docs/upgrade.md#从-podman-版本迁移)
+已运行 `.6` 或 `.7` 的系统先按迁移指南安装桥接版 `.8`。已有原版 `1.1.6` 节点的测试服务器走原版迁移流程，继续使用原有节点及订阅。[Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [原版迁移](docs/upgrade.md#从上游原版迁移)
 
-`v1.1.5-helper.1-rc.1` 是可选的候选版。其发布页提供资产后，已有桥接版的测试环境可明确指定版本安装。
+`v1.1.6-helper.1-rc.1` 是可选的候选版。其发布页提供资产后，已有桥接版的测试环境可明确指定版本安装。
 
 ```bash
-dun upgrade install v1.1.5-helper.1-rc.1
+dun upgrade install v1.1.6-helper.1-rc.1
 ```
 
 尚未安装 dun 的 Linux amd64 测试机也可以明确指定候选版。安装器支持 systemd 和 OpenRC。候选版发布后，以 root 身份在交互式终端运行。
 
 ```bash
-bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.5-helper.1-rc.1/install.sh) v1.1.5-helper.1-rc.1
+bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.6-helper.1-rc.1/install.sh) v1.1.6-helper.1-rc.1
 ```
 
-首个正式版 `v1.1.5-helper.1` 会在生产验证通过后发布。GitHub **Latest** 已列出正式版时，新系统可以使用该发行版附带的安装脚本。
+首个正式版计划使用 `v1.1.6-helper.1`，需先完成新装、生产桥接版升级和原版迁移验证。GitHub **Latest** 已列出正式版时，新系统可以使用该发行版附带的安装脚本。[候选版验收](docs/upgrade.md#候选版验收)
 
 ```bash
 bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
@@ -38,7 +38,7 @@ bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/i
 bash <(curl -fsSL https://raw.githubusercontent.com/zerys/dun-helper/helper/install.sh)
 ```
 
-安装脚本面向首次安装。已有 `dun` 二进制、服务或 `/etc/dun` 配置的服务器请走迁移或自升级。
+安装器默认走新装。已有上游原版使用 `--migrate`。已有定制版通过 `dun upgrade` 或桥接版迁移流程更新。[升级与迁移指南](docs/upgrade.md)
 
 [发行列表](https://github.com/zerys/dun-helper/releases) · [发行前的安装选择](docs/upgrade.md#候选版与正式版) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
@@ -97,7 +97,7 @@ dun uninstall            # 全部卸载
 - `…/sub`：v2rayN、Shadowrocket、NekoBox 用
 - `…/clash`：Clash Verge、FlClash 这类 mihomo 客户端用，自带「自动选择」分组
 
-装了 CF WS 的话，订阅走 CF WS 的域名，VPS 的 IP 被墙了也能更新。订阅里除了原始的 CF WS 节点，还会带上一批优选地址：
+只用 Reality 的 HTTPS 站点提供订阅时，修改 Reality 端口也会改变订阅地址。卸载 CF WS 后，订阅入口也会切回 Reality。遇到这些变化，dun 会显示新地址，请在客户端重新导入对应订阅。装着 CF WS 时，订阅使用 CF WS 域名，修改 Reality 端口不影响订阅地址。订阅里除了原始的 CF WS 节点，还会带上一批优选地址。
 
 - wetest 的三网优选 IP，每 3 小时自动刷新
 - 内置优选域名，刷新时逐个解析，解析不到 Cloudflare 的自动剔除
@@ -351,6 +351,10 @@ sing-box 官方客户端、Clash Verge Rev、FlClash 这类 mihomo 内核的客�
 
 能。一键命令用上面 `wget … | sh` 那条。服务交给 OpenRC 管，开机自启。日志在 `/var/log/dun-sb.log` 和 `/var/log/dun.log`，超过 20MB 会自动只留最后 2MB，不会把小鸡的硬盘写满。Hy2 端口跳跃要的 iptables，dun 会用 apk 自己装上；LXC 小鸡不给加转发规则的，Hy2 自动改成单端口。
 
+**申请证书报 No TXT record found？**
+
+Let's Encrypt 按公网 NS 委派查询验证记录。dun 遇到此错误时会用公共 DNS 检查 NS 委派，并在发现委派错误时列出 Cloudflare 要求的服务器。免费二级域名尤其需要检查发放方是否已将该域名委派到 Cloudflare。更正委派并等它生效后，重新申请证书。
+
 **证书会过期吗？**
 
 不会。后台服务每 12 小时检查一次，剩不到 30 天就自动续，续完自动生效。想手动续就敲 `dun renew`。
@@ -377,4 +381,4 @@ sing-box 官方客户端、Clash Verge Rev、FlClash 这类 mihomo 内核的客�
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dun .
 ```
 
-维护分支 `helper` 使用 GitHub Actions 构建和检查 Linux amd64 发行资产。`v1.1.5-helper.1-rc.1` 供候选版测试，`v1.1.5-helper.1` 供通过生产验证后的正式发布。
+维护分支 `helper` 使用 GitHub Actions 构建和检查 Linux amd64 发行资产。`v1.1.6-helper.1-rc.1` 供候选版测试，`v1.1.6-helper.1` 供完成验收后的正式发布。

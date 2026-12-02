@@ -91,7 +91,9 @@ jobs:
           cat > release-notes.md <<EOF
           基于上游 ${version}，提供 Linux amd64 构建。
 
-          dun-helper 的正式发布渠道为 zerys/dun-helper。旧 Podman 用户可先升级至过渡版本 v1.1.5-podman.8。菜单 19 和 dun upgrade 支持版本检查、备份、校验及安全回滚，dun update 仍用于更新 sing-box。
+          dun-helper 现从 zerys/dun-helper 发布。已安装过渡版 v1.1.5-podman.8 的用户可通过 dun upgrade 更新。上游 1.1.6 的 Reality 订阅地址变更提示及证书 DNS 委派诊断已合入。
+
+          下载资产 install.sh 支持新机安装。Linux amd64、systemd 上的官方原版 dun 1.1.5 和 1.1.6 可用 install.sh --migrate 指定此标签迁移，保留原有节点、证书、订阅和 sing-box 配置。迁移会验证下载、备份原版并核对服务。dun update 仍用于更新 sing-box。
 
           [定制版升级与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
 

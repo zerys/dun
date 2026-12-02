@@ -76,6 +76,14 @@ func main() {
 		fmt.Println("dun-helper 1.1.5-helper.1-rc.1")
 	case len(os.Args) > 2 && os.Args[1] == "upgrade" && os.Args[2] == "manifest":
 		fmt.Println(`{"version":"1.1.5-helper.1-rc.1","format":1}`)
+	case len(os.Args) == 3 && os.Args[1] == "upgrade" && os.Args[2] == "migrate-upstream":
+		if os.Getenv("MOCK_MIGRATION_FAIL") == "1" {
+			fmt.Fprintln(os.Stderr, "migration rejected by verified candidate")
+			os.Exit(1)
+		}
+		if err := os.WriteFile(os.Getenv("MOCK_MIGRATED"), []byte("candidate handled the migration\n"), 0600); err != nil {
+			os.Exit(1)
+		}
 	default:
 		if err := os.WriteFile(os.Getenv("MOCK_LAUNCHED"), []byte("menu opened\n"), 0600); err != nil {
 			os.Exit(1)
@@ -92,8 +100,8 @@ new_case() {
     testdir=$tmp/$1
     mkdir -p "$testdir/bin" "$testdir/systemd" "$testdir/openrc"
     : >"$testdir/tty"
-    export MOCK_ASSETS="$tmp/assets" MOCK_LAUNCHED="$testdir/launched"
-    unset MOCK_STATE MOCK_ARCH MOCK_REDIRECT MOCK_AVAILABLE MOCK_RACE MOCK_OPENRC MOCK_RC_SERVICE
+    export MOCK_ASSETS="$tmp/assets" MOCK_LAUNCHED="$testdir/launched" MOCK_MIGRATED="$testdir/migrated"
+    unset MOCK_STATE MOCK_ARCH MOCK_REDIRECT MOCK_AVAILABLE MOCK_RACE MOCK_OPENRC MOCK_RC_SERVICE MOCK_MIGRATION_FAIL
     sed \
         -e "s|^PATH=.*|PATH=$tmp/mock:/usr/bin:/bin|" \
         -e "s|^bindir=.*|bindir=$testdir/bin|" \
@@ -117,6 +125,15 @@ reject() {
         exit 1
     fi
     [ ! -e "$MOCK_LAUNCHED" ]
+    [ ! -e "$MOCK_MIGRATED" ]
+}
+
+migration_source() {
+    mkdir "$testdir/config"
+    printf '%s\n' 'existing state' >"$testdir/config/state.json"
+    printf '%s\n' 'existing sing-box config' >"$testdir/config/sing-box.json"
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$1" >"$testdir/bin/dun"
+    chmod 0755 "$testdir/bin/dun"
 }
 
 tag=v1.1.5-helper.1-rc.1
@@ -190,3 +207,39 @@ export MOCK_OPENRC=1
 sh "$testdir/install.sh" "$tag"
 cmp "$testdir/bin/dun" "$MOCK_ASSETS/dun-linux-amd64"
 [ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]
+
+new_case migrate-no-edition
+reject '找不到可迁移的现有 dun' --migrate "$tag"
+
+new_case migrate-wrong-edition
+migration_source 'dun 1.1.5-podman.8'
+reject '仅可迁移上游 dun 1.1.5 或 1.1.6' --migrate "$tag"
+
+new_case migrate-openrc
+migration_source 'dun 1.1.5'
+rmdir "$testdir/systemd"
+export MOCK_OPENRC=1
+reject '迁移需要正在运行的 systemd' --migrate "$tag"
+
+new_case migrate-bad-hash
+migration_source 'dun 1.1.6'
+cp -r "$tmp/assets" "$testdir/corrupt"
+export MOCK_ASSETS="$testdir/corrupt"
+printf '%s\n' '{}' >"$MOCK_ASSETS/DUN-COMPAT.json"
+reject 'SHA256 校验失败' --migrate "$tag"
+[ "$("$testdir/bin/dun" version)" = 'dun 1.1.6' ]
+
+new_case migrate-hook-failure
+migration_source 'dun 1.1.5'
+export MOCK_MIGRATION_FAIL=1
+reject 'migration rejected by verified candidate' --migrate "$tag"
+[ "$("$testdir/bin/dun" version)" = 'dun 1.1.5' ]
+[ "$(cat "$testdir/config/state.json")" = 'existing state' ]
+
+new_case migrate-success
+migration_source 'dun 1.1.6'
+sh "$testdir/install.sh" --migrate "$tag"
+[ "$(cat "$MOCK_MIGRATED")" = 'candidate handled the migration' ]
+[ ! -e "$MOCK_LAUNCHED" ]
+[ "$("$testdir/bin/dun" version)" = 'dun 1.1.6' ]
+[ "$(cat "$testdir/config/sing-box.json")" = 'existing sing-box config' ]

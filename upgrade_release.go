@@ -34,6 +34,7 @@ type upgradeVersion struct {
 	major, minor, patch, revision int
 	helper                        bool
 	candidate                     int
+	upstream                      bool
 }
 
 func parseUpgradeVersion(raw string) (upgradeVersion, error) {
@@ -65,6 +66,9 @@ func parseUpgradeVersion(raw string) (upgradeVersion, error) {
 }
 
 func (v upgradeVersion) String() string {
+	if v.upstream {
+		return fmt.Sprintf("%d.%d.%d", v.major, v.minor, v.patch)
+	}
 	if !v.helper {
 		return fmt.Sprintf("%d.%d.%d-podman.%d", v.major, v.minor, v.patch, v.revision)
 	}
@@ -87,6 +91,12 @@ func (v upgradeVersion) compare(other upgradeVersion) int {
 		if a[i] > b[i] {
 			return 1
 		}
+	}
+	if v.upstream != other.upstream {
+		if v.upstream {
+			return -1
+		}
+		return 1
 	}
 	if v.helper != other.helper {
 		if v.helper {

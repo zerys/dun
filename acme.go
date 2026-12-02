@@ -144,6 +144,11 @@ func obtainCert(st *State, c *CF) (chain, key []byte, err error) {
 		}
 		c.DNSDelete(zid, rid)
 		if err != nil {
+			if st.Zone != nil {
+				if h := nsHint(st.Zone.Name, st.Zone.NS, publicNS); h != "" {
+					return nil, nil, fmt.Errorf("域名验证没通过: %v\n  %s", err, h)
+				}
+			}
 			return nil, nil, fmt.Errorf("域名验证没通过: %v", err)
 		}
 	}
@@ -178,4 +183,55 @@ func certExpiry() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return c.NotAfter, true
+}
+
+// 用公共 DNS 查域名的 NS，Let's Encrypt 也是顺着公网委托去查验证记录的
+func publicNS(zone string) ([]string, error) {
+	var lastErr error
+	for _, srv := range []string{"1.1.1.1", "8.8.8.8"} {
+		r := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			d := net.Dialer{Timeout: 5 * time.Second}
+			return d.DialContext(ctx, "udp", net.JoinHostPort(srv, "53"))
+		}}
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		ns, err := r.LookupNS(ctx, zone)
+		cancel()
+		if err == nil {
+			out := make([]string, 0, len(ns))
+			for _, n := range ns {
+				out = append(out, strings.ToLower(strings.TrimSuffix(n.Host, ".")))
+			}
+			return out, nil
+		}
+		lastErr = err
+		var de *net.DNSError
+		if errors.As(err, &de) && de.IsNotFound {
+			return nil, err
+		}
+	}
+	return nil, lastErr
+}
+
+// 证书验证失败时看看 NS 是不是交给了 Cloudflare：免费二级域名最常见的就是这一步没做
+func nsHint(zone string, cfNS []string, lookup func(string) ([]string, error)) string {
+	if zone == "" || len(cfNS) == 0 {
+		return ""
+	}
+	want := strings.Join(cfNS, "、")
+	got, err := lookup(zone)
+	var de *net.DNSError
+	if err != nil && !(errors.As(err, &de) && de.IsNotFound) {
+		return ""
+	}
+	for _, g := range got {
+		for _, w := range cfNS {
+			if strings.EqualFold(g, strings.TrimSuffix(w, ".")) {
+				return ""
+			}
+		}
+	}
+	if len(got) == 0 {
+		return fmt.Sprintf("公网查不到 %s 的 NS 记录，上一级域名没把它交给 Cloudflare，Let's Encrypt 查不到验证记录。去域名注册商或免费域名的发放方后台，把 NS 改成 Cloudflare 给的 %s；发放方不支持改 NS 的域名用不了", zone, want)
+	}
+	return fmt.Sprintf("公网查到 %s 的 NS 是 %s，不是 Cloudflare 给的 %s，Let's Encrypt 查不到验证记录。去域名注册商或免费域名的发放方后台把 NS 改过来，生效后再试", zone, strings.Join(got, "、"), want)
 }
