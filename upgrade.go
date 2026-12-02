@@ -91,11 +91,16 @@ func runningUpgradeVersion(binary string) (upgradeVersion, error) {
 	if err != nil {
 		return upgradeVersion{}, err
 	}
-	ver, found := strings.CutPrefix(string(out), "dun ")
-	if !found {
-		return upgradeVersion{}, errors.New("无法确认已安装的 dun 版本")
+	return parseUpgradeVersionOutput(string(out))
+}
+
+func parseUpgradeVersionOutput(output string) (upgradeVersion, error) {
+	label, raw, found := strings.Cut(output, " ")
+	parsed, err := parseUpgradeVersion(raw)
+	if !found || err != nil || productVersionLine(parsed.String()) != label+" "+raw {
+		return upgradeVersion{}, errors.New("无法确认二进制的 dun-helper 版本及发行系列")
 	}
-	return parseUpgradeVersion(ver)
+	return parsed, nil
 }
 
 func inspectUpgradeBinary(binary string, want upgradeVersion) (upgradeManifest, error) {
@@ -144,6 +149,28 @@ func checkUpgradeAPIVersion(target upgradeVersion, configPath string) error {
 	}
 	if _, err := os.Lstat(configPath); !errors.Is(err, os.ErrNotExist) {
 		return errors.New("此版本不支持独立管理 API HTTPS 配置，请先按指南撤下该配置再回滚")
+	}
+	return nil
+}
+
+func checkUpgradeBackupVersion(target, current upgradeVersion, backups []upgradeBackup) error {
+	bridge, _ := parseUpgradeVersion(upgradeBridgeTag)
+	if target.compare(bridge) >= 0 {
+		return nil
+	}
+	// Older updaters stop reading the backup index at an unrecognized helper tag.
+	unsupported := errors.New("此版本无法读取 helper 系列升级备份，请选择迁移版或更新版本的备份")
+	if current.helper {
+		return unsupported
+	}
+	for _, backup := range backups {
+		parsed, err := parseUpgradeVersion(backup.Tag)
+		if err != nil {
+			return err
+		}
+		if parsed.helper {
+			return unsupported
+		}
 	}
 	return nil
 }

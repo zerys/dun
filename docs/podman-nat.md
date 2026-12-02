@@ -41,7 +41,7 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
 
 ## 下载、校验和备份
 
-从上游 `1.1.5` 或定制版 `.1` 至 `.5` 首次安装增强版时，可使用以下步骤安装 `.7`。已经运行 `.6` 的系统也可使用定制版升级菜单。SHA256 用于核对下载文件与发布资产。手工安装时，在 root shell 中执行以下命令，并记下显示的备份目录。[v1.1.5-podman.7 发布页](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.7) · [定制版自升级](upgrade.md)
+已有 dun 的服务器可用以下步骤安装桥接版 `v1.1.5-podman.8`，用于从上游或旧定制版本接入新仓库。等发布页提供全部三个文件后再执行。仓库仍使用 `zerys/dun` 时，将下方 `repo` 改为 `zerys/dun`。仓库改名后请直接使用 `zerys/dun-helper`。在 root shell 中执行并记下显示的备份目录。[仓库迁移与版本选择](upgrade.md#从-podman-版本迁移)
 
 ```sh
 (
@@ -53,16 +53,17 @@ stat -c '%U:%G %a %n' /usr/local/bin/dun
   test ! -L /etc/dun/nat-origin.env
   test ! -L /etc/systemd/system/dun.service.d/90-nat-origin.conf
 
-  tag=v1.1.5-podman.7
-  release="https://github.com/zerys/dun/releases/download/$tag"
+  tag=v1.1.5-podman.8
+  repo=zerys/dun-helper
+  release="https://github.com/$repo/releases/download/$tag"
   download_dir=$(mktemp -d /root/dun-podman-download.XXXXXX)
   trap 'rm -f -- "$download_dir/dun-linux-amd64" "$download_dir/SHA256SUMS" "$download_dir/DUN-COMPAT.json"; rmdir -- "$download_dir"' EXIT
   cd "$download_dir"
   curl -fsSL "$release/dun-linux-amd64" -o dun-linux-amd64
   curl -fsSL "$release/SHA256SUMS" -o SHA256SUMS
   curl -fsSL "$release/DUN-COMPAT.json" -o DUN-COMPAT.json
-  sha256sum --strict -c SHA256SUMS
-  test "$(sha256sum dun-linux-amd64 DUN-COMPAT.json)" = "$(cat SHA256SUMS)"
+  expected_sums=$(grep -E '  (dun-linux-amd64|DUN-COMPAT[.]json)$' SHA256SUMS)
+  test "$(sha256sum dun-linux-amd64 DUN-COMPAT.json)" = "$expected_sums"
 
   backup=$(mktemp -d /root/dun-pre-podman.XXXXXX)
   cp -p -- /usr/local/bin/dun "$backup/dun"

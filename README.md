@@ -1,17 +1,46 @@
-# dun 盾
+# dun-helper
 
-## dun 增强版
+dun-helper 是 [byJoey/dun](https://github.com/byJoey/dun) 的增强版，基于上游 `v1.1.5`，面向支持 dun 的 Linux VPS，包括普通 Debian KVM、LXC 和 Podman。维护分支为 `helper`，发行文件提供 Linux amd64 构建。已部署系统仍使用 `dun` 命令、`dun.service`、`dun-sb.service` 和 `/etc/dun`。
 
-`podman` 分支基于上游 `v1.1.5`，面向能够运行 dun 的 Linux VPS，包括普通 Debian KVM、LXC 和 Podman。增强版提供 Linux amd64 预编译文件。
+## 主要功能
 
 运行 `dun` 后选择 `23. 用户管理`，可给现有入站添加独立账号、授权协议和设置有效期。有订阅站点时可获取专属订阅。也可用 `dun user` 管理。远程 HTTPS API 默认停用，可通过 dun 自带的 HTTPS 监听器或现有 HTTPS 站点启用。Reality、AnyTLS 或 Hysteria2 单独安装时也可使用此接入方式。[用户管理和 HTTPS API](docs/users.md)
 
 `22. Cloudflare NAT 回源管理` 单独处理 CF WS 端口转发改变 TCP 对端的情况，默认关闭。启用时，Cloudflare 对该主机使用 **Full (strict)**。dun 保留原有 Cloudflare IP 校验，并验证经指定网关到达的请求所携带的主机名及独立回源密钥。脚本可用 `dun nat-origin`。[NAT 部署](docs/podman-nat.md)
 
-- [v1.1.5-podman.7 预发行版](https://github.com/zerys/dun/releases/tag/v1.1.5-podman.7) · [Linux amd64 二进制](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/dun-linux-amd64) · [SHA256SUMS](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/SHA256SUMS) · [DUN-COMPAT.json](https://github.com/zerys/dun/releases/download/v1.1.5-podman.7/DUN-COMPAT.json)
-- [NAT 部署](docs/podman-nat.md) · [定制版自升级](docs/upgrade.md) · [用户管理和 HTTPS API](docs/users.md)
+主菜单 `19` 和 `dun upgrade` 提供检查、更新和回滚。仓库切换由 `v1.1.5-podman.8` 衔接，之后从 `zerys/dun-helper` 读取发行版。兼容升级可保持现有 NAT 回源启用。`dun update` 仍用于更新 sing-box。[升级、迁移与回滚](docs/upgrade.md)
 
-定制版从 `zerys/dun` 的 GitHub Releases 获取更新，包括 Podman 预发行版。主菜单 `19` 和 `dun upgrade` 提供检查、更新和回滚，兼容升级时可保持 NAT 回源启用。`dun update` 用于更新 sing-box。上游安装脚本会覆盖定制版。
+## 安装和迁移
+
+已运行 `.6` 或 `.7` 的系统先按迁移指南安装桥接版 `.8`。仓库改名后仍运行旧版的系统，请从新仓库手工校验并安装 `.8`。[仓库迁移步骤](docs/upgrade.md#从-podman-版本迁移)
+
+`v1.1.5-helper.1-rc.1` 是可选的候选版。其发布页提供资产后，已有桥接版的测试环境可明确指定版本安装。
+
+```bash
+dun upgrade install v1.1.5-helper.1-rc.1
+```
+
+尚未安装 dun 的 Linux amd64、systemd 测试机也可以明确指定候选版。候选版发布后，以 root 身份在交互式终端运行。
+
+```bash
+bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.5-helper.1-rc.1/install.sh) v1.1.5-helper.1-rc.1
+```
+
+首个正式版 `v1.1.5-helper.1` 会在生产验证通过后发布。GitHub **Latest** 已列出正式版时，新系统可以使用该发行版附带的安装脚本。
+
+```bash
+bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
+```
+
+正式版已发布且发行页的安装脚本暂不可用时，可从维护分支取得备用脚本。脚本仍从发行页获取对应二进制和校验文件。
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/zerys/dun-helper/helper/install.sh)
+```
+
+安装脚本面向首次安装。已有 `dun` 二进制、服务或 `/etc/dun` 配置的服务器请走迁移或自升级。
+
+[发行列表](https://github.com/zerys/dun-helper/releases) · [发行前的安装选择](docs/upgrade.md#候选版与正式版) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
 ## 上游功能
 
@@ -21,9 +50,9 @@ dun 是一个 Go 写的单文件程序。节点由官方 sing-box 跑，伪装�
 
 还能在服务端分流：ChatGPT、Claude 这类流量走 WARP，别的走你自己的落地代理，链接粘进来就能用。
 
-## 快速开始
+## 上游 dun 安装和使用
 
-以下命令用于安装上游发行版。已有 dun 的 VPS 可按发布指南校验和替换二进制，沿用现有节点配置。[首次安装增强版](docs/podman-nat.md#下载校验和备份)
+以下命令用于安装上游发行版。已经部署增强版的 VPS 请使用本项目的升级方式，避免上游脚本覆盖现有二进制。[安装和迁移](#安装和迁移)
 
 准备三样东西：
 
@@ -220,7 +249,7 @@ dun route rm 2
 | 10 / 11 | 改端口，重置密码和 UUID |
 | 12 | 卸载单个协议，顺带删掉它的解析和 CF 规则 |
 | 13 | 重启、停止、看日志 |
-| 14 / 19 | 更新 sing-box，管理定制版 dun 更新和回滚 |
+| 14 / 19 | 更新 sing-box，管理 dun-helper 更新和回滚 |
 | 15 | 开 BBR |
 | 16 | IP 变了，同步解析 |
 | 17 | 更换节点域名，证书一起换 |
@@ -348,4 +377,4 @@ sing-box 官方客户端、Clash Verge Rev、FlClash 这类 mihomo 内核的客�
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dun .
 ```
 
-打 `v*` 的 tag 推上去，GitHub Actions 会自动编译 amd64、arm64 两个版本并发布 Release。
+维护分支 `helper` 使用 GitHub Actions 构建和检查 Linux amd64 发行资产。`v1.1.5-helper.1-rc.1` 供候选版测试，`v1.1.5-helper.1` 供通过生产验证后的正式发布。

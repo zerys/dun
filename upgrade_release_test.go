@@ -18,12 +18,16 @@ import (
 )
 
 func TestUpgradeVersionCanonicalOrdering(t *testing.T) {
-	for _, value := range []string{"v1.1.5", "v1.1.5-podman.0", "1.1.5-podman.06", "v01.1.5-podman.6", "1.1.5-podman.6/extra", " v1.1.5-podman.6", "v1.1.5-podman.6+build"} {
+	invalid := []string{"v1.1.5", "v1.1.5-podman.0", "1.1.5-podman.06", "v01.1.5-podman.6", "1.1.5-podman.6/extra",
+		" v1.1.5-podman.6", "v1.1.5-podman.6+build", "v1.1.5-podman.8-rc.1", "v1.1.5-helper.0", "v1.1.5-helper.1-rc.0", "v1.1.5-helper.1-rc.01",
+		"v1.1.5-helper.1-rc.1-rc.2", "v1.1.5-helper.1-beta.1", "v1.1.5-helper.1+metadata"}
+	for _, value := range invalid {
 		if _, err := parseUpgradeVersion(value); err == nil {
 			t.Errorf("accepted invalid tag %q", value)
 		}
 	}
-	ordered := []string{"v1.1.5-podman.6", "1.1.5-podman.10", "1.1.6-podman.1", "1.10.0-podman.1", "2.0.0-podman.1"}
+	ordered := []string{"v1.1.5-podman.6", "1.1.5-podman.10", "1.1.5-helper.1-rc.1", "1.1.5-helper.1-rc.2", "1.1.5-helper.1-rc.10",
+		"1.1.5-helper.1", "1.1.5-helper.2-rc.1", "1.1.5-helper.10", "1.1.6-helper.1", "1.10.0-helper.1", "2.0.0-helper.1"}
 	var previous upgradeVersion
 	for _, tag := range ordered {
 		got, err := parseUpgradeVersion(tag)
@@ -34,20 +38,23 @@ func TestUpgradeVersionCanonicalOrdering(t *testing.T) {
 	}
 }
 
-func TestUpgradeReleaseSelectionPaginatesAndAcceptsPrereleases(t *testing.T) {
-	old := fixtureUpgradeRelease("v1.1.5-podman.9")
-	old.Prerelease = false
-	draft := fixtureUpgradeRelease("v9.0.0-podman.99")
+func TestUpgradeReleaseSelectionPaginatesAndSelectsStableHelper(t *testing.T) {
+	old := fixtureUpgradeRelease("v1.1.5-helper.9")
+	draft := fixtureUpgradeRelease("v9.0.0-helper.99")
 	draft.Draft = true
-	broken := fixtureUpgradeRelease("v1.1.5-podman.11")
+	broken := fixtureUpgradeRelease("v1.1.5-helper.11")
 	broken.Assets = broken.Assets[:2]
-	latest := fixtureUpgradeRelease("v1.1.5-podman.10")
+	wrongFlag := fixtureUpgradeRelease("v1.1.5-helper.12")
+	wrongFlag.Prerelease = true
+	latest := fixtureUpgradeRelease("v1.1.5-helper.10")
+	bridge := fixtureUpgradeRelease(upgradeBridgeTag)
+	rc := fixtureUpgradeRelease("v1.1.5-helper.12-rc.2")
 	var requests []string
 	client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
 		requests = append(requests, req.URL.String())
 		switch req.URL.Query().Get("page") {
 		case "1":
-			response := upgradeFixtureJSON(t, []githubUpgradeRelease{old, draft, broken, fixtureUpgradeRelease("v99.0.0")})
+			response := upgradeFixtureJSON(t, []githubUpgradeRelease{rc, old, bridge, draft, broken, wrongFlag, fixtureUpgradeRelease("v99.0.0")})
 			response.Header.Set("Link", `<https://not-used.invalid/2>; rel="next"`)
 			return response
 		case "2":
@@ -58,12 +65,75 @@ func TestUpgradeReleaseSelectionPaginatesAndAcceptsPrereleases(t *testing.T) {
 		}
 	})}
 	got, err := fetchUpgradeReleaseWithClient(client, nil)
-	if err != nil || got.Version.tag() != latest.TagName || !got.Prerelease || got.BinarySize != 128 || len(requests) != 2 {
-		t.Fatalf("wrong newest installable prerelease: %+v, %v, %v", got, err, requests)
+	if err != nil || got.Version.tag() != latest.TagName || got.Prerelease || got.BinarySize != 128 || len(requests) != 2 {
+		t.Fatalf("wrong newest installable stable release: %+v, %v, %v", got, err, requests)
 	}
 	for _, request := range requests {
 		if !strings.HasPrefix(request, upgradeReleaseAPI+"?per_page=30&page=") {
 			t.Fatalf("release selection left pinned GitHub API: %s", request)
+		}
+	}
+}
+
+func TestLatestUpgradeUsesOnlyBridgeWithoutStableHelper(t *testing.T) {
+	bridge := fixtureUpgradeRelease(upgradeBridgeTag)
+	old := fixtureUpgradeRelease("v1.1.5-podman.10")
+	rc := fixtureUpgradeRelease("v1.1.5-helper.1-rc.1")
+	client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
+		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, old, bridge})
+	})}
+	got, err := fetchUpgradeReleaseWithClient(client, nil)
+	if err != nil || got.Version.tag() != upgradeBridgeTag || !got.Prerelease {
+		t.Fatalf("bridge fallback: %+v, %v", got, err)
+	}
+	client.Transport = upgradeTestTransport(func(req *http.Request) *http.Response {
+		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, old})
+	})
+	if _, err := fetchUpgradeReleaseWithClient(client, nil); err == nil {
+		t.Fatal("latest offered an RC or a historical Podman release without the bridge")
+	}
+}
+
+func TestExplicitUpgradeSupportsRCCandidatesAndHistoricalMetadata(t *testing.T) {
+	for _, tc := range []struct {
+		tag        string
+		formerURL  bool
+		invertFlag bool
+		wantError  bool
+	}{
+		{tag: "v1.1.5-helper.1-rc.1"},
+		{tag: "v1.1.5-helper.1-rc.1", invertFlag: true, wantError: true},
+		{tag: "v1.1.5-helper.1", invertFlag: true, wantError: true},
+		{tag: "v1.1.5-helper.1", formerURL: true, wantError: true},
+		{tag: "v1.1.5-podman.6", formerURL: true},
+		{tag: upgradeBridgeTag, formerURL: true},
+	} {
+		fixture := fixtureUpgradeRelease(tc.tag)
+		if tc.invertFlag {
+			fixture.Prerelease = !fixture.Prerelease
+		}
+		if tc.formerURL {
+			for i := range fixture.Assets {
+				fixture.Assets[i].URL = strings.Replace(fixture.Assets[i].URL, upgradeRepository, formerUpgradeRepository, 1)
+			}
+		}
+		want, _ := parseUpgradeVersion(tc.tag)
+		client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
+			if req.URL.String() != "https://api.github.com/repos/zerys/dun-helper/releases/tags/"+tc.tag {
+				t.Fatalf("unexpected release query: %s", req.URL)
+			}
+			return upgradeFixtureJSON(t, fixture)
+		})}
+		got, err := fetchUpgradeReleaseWithClient(client, &want)
+		if (err != nil) != tc.wantError {
+			t.Errorf("unexpected explicit selection result for %+v: %v", tc, err)
+		}
+		if err == nil {
+			for _, asset := range []githubUpgradeAsset{got.binary, got.manifest, got.sums} {
+				if asset.URL != "https://github.com/zerys/dun-helper/releases/download/"+tc.tag+"/"+asset.Name {
+					t.Errorf("asset would follow a rename redirect: %s", asset.URL)
+				}
+			}
 		}
 	}
 }
@@ -176,6 +246,7 @@ func TestUpgradeRedirectsCannotLeavePinnedHosts(t *testing.T) {
 		{start, "https://release-assets.githubusercontent.com/github-production-release-asset/file?signature=signed", true},
 		{start, "https://objects.githubusercontent.com/github-production-release-asset/file", true},
 		{start, "https://github.com/other/dun/releases/download/v1.1.5-podman.6/dun-linux-amd64", false},
+		{start, "https://github.com/zerys/dun/releases/download/v1.1.5-podman.6/dun-linux-amd64", false},
 		{start, "http://release-assets.githubusercontent.com/file", false},
 		{start, "https://user@release-assets.githubusercontent.com/file", false},
 		{start, "https://release-assets.githubusercontent.com:8443/file", false},
@@ -228,7 +299,7 @@ func TestUpgradeELFRequiresStaticAMD64(t *testing.T) {
 }
 
 func fixtureUpgradeRelease(tag string) githubUpgradeRelease {
-	fixture := githubUpgradeRelease{TagName: tag, Prerelease: true}
+	fixture := githubUpgradeRelease{TagName: tag, Prerelease: strings.Contains(tag, "-podman.") || strings.Contains(tag, "-rc.")}
 	for _, name := range []string{upgradeBinaryAsset, upgradeSumsAsset, upgradeManifestAsset} {
 		fixture.Assets = append(fixture.Assets, githubUpgradeAsset{Name: name, URL: upgradeDownloadBase + tag + "/" + name, State: "uploaded", Size: 128})
 	}

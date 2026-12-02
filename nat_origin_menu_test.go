@@ -48,7 +48,7 @@ func TestMainMenuNATDispatchWithoutInitialization(t *testing.T) {
 	if !strings.Contains(stderr, "远程 API 管理") {
 		t.Fatal("option 23 did not open the user management submenu")
 	}
-	if !strings.Contains(stderr, "dun 定制版升级") || !strings.Contains(stderr, "更新至指定版本") {
+	if !strings.Contains(stderr, "dun-helper 升级") || !strings.Contains(stderr, "更新至指定版本") {
 		t.Fatal("option 19 did not open the distribution upgrade submenu")
 	}
 }

@@ -7,12 +7,23 @@ import (
 	mrand "math/rand/v2"
 	"os"
 	"runtime"
+	"strings"
 )
+
+const productName = "dun-helper"
 
 var version = "dev"
 
+func productVersionLine(release string) string {
+	// Legacy updaters require this exact prefix before installing the bridge.
+	if strings.Contains(release, "-podman.") {
+		return "dun " + release
+	}
+	return productName + " " + release
+}
+
 func usage() {
-	fmt.Printf(`dun %s：Reality 偷自己 / AnyTLS / CF WS 一键节点
+	fmt.Printf(`%s %s：Reality 偷自己 / AnyTLS / CF WS 一键节点
   dun                          打开管理菜单
   dun install <reality|anytls|ws|all|hy2>
   dun remove  <reality|anytls|ws|hy2>
@@ -21,7 +32,7 @@ func usage() {
   dun cfip                     立即刷新优选 IP
   dun restart|stop|start|log
   dun update                   更新 sing-box
-  dun upgrade help             检查、升级或回滚 dun 定制版
+  dun upgrade help             检查、升级或回滚 dun-helper
   dun nat-origin help          配置或检查 Cloudflare WS 的 Podman/NAT 回源
   dun user help                管理用户、到期时间、协议及独立订阅
   dun api help                 管理远程 HTTPS API
@@ -40,7 +51,7 @@ func usage() {
                                规则逗号分隔：geosite:openai,claude.ai,tiktok；也可以写预设名 ai、stream
   dun route ls|rm <序号>|presets
   dun route final <出站|direct>  没匹配到规则的流量走哪
-`, version)
+`, productName, version)
 }
 
 // 把自己装到 /usr/local/bin/dun；先写临时文件再改名，正在运行的服务不受影响
@@ -111,7 +122,7 @@ func main() {
 	args := append(os.Args[1:], "", "")
 	switch args[0] {
 	case "version", "-v", "--version":
-		fmt.Println("dun", version)
+		fmt.Println(productVersionLine(version))
 		return
 	case "help", "-h", "--help":
 		usage()

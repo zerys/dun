@@ -17,50 +17,69 @@ import (
 )
 
 const (
-	upgradeRepository     = "zerys/dun"
-	upgradeReleaseAPI     = "https://api.github.com/repos/" + upgradeRepository + "/releases"
-	upgradeDownloadBase   = "https://github.com/" + upgradeRepository + "/releases/download/"
-	upgradeBinaryAsset    = "dun-linux-amd64"
-	upgradeSumsAsset      = "SHA256SUMS"
-	upgradeManifestAsset  = "DUN-COMPAT.json"
-	maxUpgradeBinarySize  = 64 << 20
-	maxUpgradeSmallAsset  = 32 << 10
-	maxUpgradeReleaseJSON = 2 << 20
+	upgradeRepository       = "zerys/dun-helper"
+	formerUpgradeRepository = "zerys/dun"
+	upgradeBridgeTag        = "v1.1.5-podman.8"
+	upgradeReleaseAPI       = "https://api.github.com/repos/" + upgradeRepository + "/releases"
+	upgradeDownloadBase     = "https://github.com/" + upgradeRepository + "/releases/download/"
+	upgradeBinaryAsset      = "dun-linux-amd64"
+	upgradeSumsAsset        = "SHA256SUMS"
+	upgradeManifestAsset    = "DUN-COMPAT.json"
+	maxUpgradeBinarySize    = 64 << 20
+	maxUpgradeSmallAsset    = 32 << 10
+	maxUpgradeReleaseJSON   = 2 << 20
 )
 
 type upgradeVersion struct {
 	major, minor, patch, revision int
+	helper                        bool
+	candidate                     int
 }
 
 func parseUpgradeVersion(raw string) (upgradeVersion, error) {
-	core, revision, ok := strings.Cut(strings.TrimPrefix(raw, "v"), "-podman.")
+	invalid := errors.New("版本须使用 vX.Y.Z-helper.N、vX.Y.Z-helper.N-rc.N 或原有 vX.Y.Z-podman.N 格式")
+	core, suffix, ok := strings.Cut(strings.TrimPrefix(raw, "v"), "-")
+	edition, suffix, editionOK := strings.Cut(suffix, ".")
+	revision, candidate, candidateOK := strings.Cut(suffix, "-rc.")
 	parts := strings.Split(core, ".")
-	if !ok || len(parts) != 3 {
-		return upgradeVersion{}, errors.New("版本须使用 vX.Y.Z-podman.N 格式")
+	helper := edition == "helper"
+	if !ok || !editionOK || len(parts) != 3 || (!helper && (edition != "podman" || candidateOK)) {
+		return upgradeVersion{}, invalid
 	}
-	var numbers [4]int
-	for i, part := range append(parts, revision) {
+	fields := append(parts, revision)
+	if candidateOK {
+		fields = append(fields, candidate)
+	}
+	var numbers [5]int
+	for i, part := range fields {
 		value, err := strconv.ParseUint(part, 10, 31)
 		if err != nil || strconv.FormatUint(value, 10) != part {
-			return upgradeVersion{}, errors.New("版本须使用 vX.Y.Z-podman.N 格式")
+			return upgradeVersion{}, invalid
 		}
 		numbers[i] = int(value)
 	}
-	if numbers[3] == 0 {
-		return upgradeVersion{}, errors.New("Podman 修订号须大于零")
+	if numbers[3] == 0 || (candidateOK && numbers[4] == 0) {
+		return upgradeVersion{}, invalid
 	}
-	return upgradeVersion{numbers[0], numbers[1], numbers[2], numbers[3]}, nil
+	return upgradeVersion{major: numbers[0], minor: numbers[1], patch: numbers[2], revision: numbers[3], helper: helper, candidate: numbers[4]}, nil
 }
 
 func (v upgradeVersion) String() string {
-	return fmt.Sprintf("%d.%d.%d-podman.%d", v.major, v.minor, v.patch, v.revision)
+	if !v.helper {
+		return fmt.Sprintf("%d.%d.%d-podman.%d", v.major, v.minor, v.patch, v.revision)
+	}
+	version := fmt.Sprintf("%d.%d.%d-helper.%d", v.major, v.minor, v.patch, v.revision)
+	if v.candidate != 0 {
+		version += "-rc." + strconv.Itoa(v.candidate)
+	}
+	return version
 }
 
 func (v upgradeVersion) tag() string { return "v" + v.String() }
 
 func (v upgradeVersion) compare(other upgradeVersion) int {
-	a := [4]int{v.major, v.minor, v.patch, v.revision}
-	b := [4]int{other.major, other.minor, other.patch, other.revision}
+	a := [3]int{v.major, v.minor, v.patch}
+	b := [3]int{other.major, other.minor, other.patch}
 	for i := range a {
 		if a[i] < b[i] {
 			return -1
@@ -69,7 +88,26 @@ func (v upgradeVersion) compare(other upgradeVersion) int {
 			return 1
 		}
 	}
-	return 0
+	if v.helper != other.helper {
+		if v.helper {
+			return 1
+		}
+		return -1
+	}
+	if v.revision != other.revision {
+		if v.revision < other.revision {
+			return -1
+		}
+		return 1
+	}
+	switch {
+	case v.candidate == other.candidate:
+		return 0
+	case v.candidate == 0 || (other.candidate != 0 && v.candidate > other.candidate):
+		return 1
+	default:
+		return -1
+	}
 }
 
 type upgradeManifest struct {
@@ -156,8 +194,7 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 	}
 
 	const pageSize, maxPages = 30, 20
-	var selected upgradeRelease
-	found := false
+	var stable, bridge upgradeRelease
 	seen := make(map[upgradeVersion]bool)
 	for page := 1; page <= maxPages; page++ {
 		endpoint := fmt.Sprintf("%s?per_page=%d&page=%d", upgradeReleaseAPI, pageSize, page)
@@ -175,15 +212,21 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 				continue
 			}
 			seen[candidate.Version] = true
-			if !found || candidate.Version.compare(selected.Version) > 0 {
-				selected, found = candidate, true
+			switch {
+			case candidate.Version.helper && !candidate.Prerelease && candidate.Version.compare(stable.Version) > 0:
+				stable = candidate
+			case candidate.Version.tag() == upgradeBridgeTag:
+				bridge = candidate
 			}
 		}
 		if !strings.Contains(link, `rel="next"`) && len(items) < pageSize {
-			if !found {
-				return upgradeRelease{}, errors.New("未找到包含兼容清单和 Linux amd64 资产的定制版发行")
+			if stable.BinarySize > 0 {
+				return stable, nil
 			}
-			return selected, nil
+			if bridge.BinarySize > 0 {
+				return bridge, nil
+			}
+			return upgradeRelease{}, errors.New("未找到包含兼容清单和 Linux amd64 资产的正式发行版或迁移版本")
 		}
 	}
 	return upgradeRelease{}, errors.New("GitHub 发布列表页数超出查询上限，请明确指定版本")
@@ -192,7 +235,10 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 func validateUpgradeRelease(item githubUpgradeRelease) (upgradeRelease, error) {
 	v, err := parseUpgradeVersion(item.TagName)
 	if err != nil || v.tag() != item.TagName || item.Draft {
-		return upgradeRelease{}, errors.New("该标签不是已发布的 Podman 定制版")
+		return upgradeRelease{}, errors.New("该标签不是已发布的 dun-helper 或历史 Podman 版本")
+	}
+	if v.helper && item.Prerelease != (v.candidate > 0) {
+		return upgradeRelease{}, errors.New("发行标签与 GitHub 的预发行标记不一致")
 	}
 	result := upgradeRelease{Version: v, Prerelease: item.Prerelease}
 	for _, asset := range item.Assets {
@@ -208,9 +254,15 @@ func validateUpgradeRelease(item githubUpgradeRelease) (upgradeRelease, error) {
 		default:
 			continue
 		}
-		if dest.Name != "" || asset.State != "uploaded" || asset.Size <= 0 || asset.Size > maxSize || asset.URL != upgradeDownloadBase+v.tag()+"/"+asset.Name {
+		canonical := upgradeDownloadBase + v.tag() + "/" + asset.Name
+		// Historical releases may still expose their pre-rename metadata URL.
+		// Always download directly from the canonical repository instead.
+		former := "https://github.com/" + formerUpgradeRepository + "/releases/download/" + v.tag() + "/" + asset.Name
+		if dest.Name != "" || asset.State != "uploaded" || asset.Size <= 0 || asset.Size > maxSize ||
+			(asset.URL != canonical && (v.helper || asset.URL != former)) {
 			return upgradeRelease{}, errors.New("发行版包含无效或重复的更新资产")
 		}
+		asset.URL = canonical
 		if asset.Digest != "" {
 			if !strings.HasPrefix(asset.Digest, "sha256:") || !validUpgradeSHA256(strings.TrimPrefix(asset.Digest, "sha256:")) {
 				return upgradeRelease{}, errors.New("发行版包含无效的 GitHub SHA256 摘要")
@@ -243,7 +295,7 @@ func getUpgradeResponse(client *http.Client, endpoint, accept string) (*http.Res
 	if err != nil {
 		return nil, errors.New("无法建立 GitHub 更新请求")
 	}
-	req.Header.Set("User-Agent", "dun-podman-updater")
+	req.Header.Set("User-Agent", "dun-helper-updater")
 	req.Header.Set("Accept", accept)
 	resp, err := client.Do(req)
 	if err != nil {

@@ -7,10 +7,10 @@ import (
 	"os"
 )
 
-const upgradeHelp = `dun upgrade                         打开定制版升级菜单
-dun upgrade check                   查看当前版本和最新定制发行版
-dun upgrade latest                  确认后升级至最新定制发行版
-dun upgrade install VERSION         确认后升级至指定定制发行版
+const upgradeHelp = `dun upgrade                         打开 dun-helper 升级菜单
+dun upgrade check                   查看当前版本和最新正式发行版
+dun upgrade latest                  确认后升级至最新正式发行版
+dun upgrade install VERSION         确认后安装指定版本（含测试版）
 dun upgrade list                    列出本地回滚备份
 dun upgrade rollback [BACKUP-ID]     确认后从本地备份回滚
 dun update                          更新 sing-box`
@@ -67,8 +67,8 @@ func upgradeCommand(args []string) error {
 func upgradeMenu() bool {
 	for {
 		hr()
-		info("dun 定制版升级")
-		i := choose([]string{"检查更新", "更新至最新版本", "更新至指定版本", "查看备份", "安全回滚", "返回主菜单"}, 6)
+		info("dun-helper 升级")
+		i := choose([]string{"检查更新", "更新至最新正式版", "更新至指定版本", "查看备份", "安全回滚", "返回主菜单"}, 6)
 		if i == -1 || i == 5 {
 			return false
 		}
@@ -102,10 +102,11 @@ func runUpgradeAction(action, value string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		info("已安装 %s，最新定制发布 %s", current.tag(), release.Version.tag())
-		if release.Prerelease {
-			info("该定制发布标为 Pre-release")
+		if !release.Version.helper {
+			info("已安装 %s，暂无 helper 正式版，迁移版本为 %s", current.tag(), release.Version.tag())
+			return false, nil
 		}
+		info("已安装 %s，可用版本 %s", current.tag(), release.Version.tag())
 		return false, nil
 	case "list":
 		items, err := u.backups.list()
@@ -153,6 +154,10 @@ func runUpgradeAction(action, value string) (bool, error) {
 	if cmp := release.Version.compare(current); cmp <= 0 {
 		if cmp == 0 {
 			info("已安装 %s", current.tag())
+			return false, nil
+		}
+		if requested == nil {
+			info("已安装 %s，暂无更新的正式版", current.tag())
 			return false, nil
 		}
 		return false, errors.New("禁止通过下载旧版本降级，请使用本地兼容备份回滚")
@@ -220,6 +225,20 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	var current upgradeVersion
+	if pending == nil {
+		current, err = u.current()
+		if err != nil {
+			return false, err
+		}
+		if target.compare(current) == 0 {
+			info("当前已使用 %s", chosen.Tag)
+			return false, nil
+		}
+		if err := checkUpgradeBackupVersion(target, current, items); err != nil {
+			return false, err
+		}
+	}
 	if !confirm(fmt.Sprintf("用本地备份 %s 回滚到 %s 并重启 dun.service？", chosen.ID, chosen.Tag), false) {
 		return false, nil
 	}
@@ -240,14 +259,6 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 		}
 		ok("已恢复未完成升级前的版本 %s", chosen.Tag)
 		return true, nil
-	}
-	current, err := u.current()
-	if err != nil {
-		return false, err
-	}
-	if target.compare(current) == 0 {
-		info("当前已使用 %s", chosen.Tag)
-		return false, nil
 	}
 	if err := u.backups.checkSpace(chosen.Size); err != nil {
 		return false, err

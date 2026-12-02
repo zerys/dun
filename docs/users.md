@@ -166,7 +166,7 @@ unset DUN_USER_API_TOKEN
 
 ## 升级与回滚
 
-首次安装增强版时按发布指南校验并替换二进制，再重启 dun。已有用户、默认账号和 NAT 回源继续沿用现有配置。`.6` 及以上可通过主菜单 `19` 进行兼容的定制版更新和回滚。[首次升级步骤](podman-nat.md#下载校验和备份) · [定制版自升级](upgrade.md)
+现有 Podman 版本先按指南迁移到桥接版，再更新到已经发布的 dun-helper 版本。已有用户、默认账号、独立 HTTPS、管理 Token 和 NAT 回源继续沿用现有配置。兼容升级与回滚可通过主菜单 `19` 管理。[仓库迁移步骤](upgrade.md#从-podman-版本迁移)
 
 新增用户保存在 `/etc/dun/users.json`，API 摘要在 `/etc/dun/user-api.sha256`，独立 HTTPS 配置在 `/etc/dun/user-api-https.json`，用户配置事务使用 `/etc/dun/users-transaction.json`。把用户库和相关备份视为敏感文件，以 `0600` 保存，保留配置恢复需要的数据。不要把生成的 `sing-box.json` 当成用户库编辑。应用失败时，dun 尝试恢复上一份配置，若未完成请保留事务文件并检查服务状态。
 

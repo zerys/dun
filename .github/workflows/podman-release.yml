@@ -1,11 +1,11 @@
-name: Podman CI and release
+name: dun-helper CI and release
 
 on:
   push:
-    branches: [podman]
-    tags: ["v*-podman.*"]
+    branches: [podman, helper]
+    tags: ["v1.1.5-podman.8", "v*-helper.*"]
   pull_request:
-    branches: [main, podman]
+    branches: [main, podman, helper]
 
 permissions:
   contents: read
@@ -25,52 +25,61 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
       - run: go vet ./...
+      - run: sh -n install.sh
+      - run: sh tests/install-test.sh
       - name: Build and verify Linux amd64
         shell: bash
         run: |
           version=dev
+          product=dun-helper
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-podman\.[1-9][0-9]*$ ]]; then
-              echo "Expected a tag in the form vX.Y.Z-podman.N" >&2
+            if [[ "$GITHUB_REPOSITORY" == zerys/dun && "$GITHUB_REF_NAME" == v1.1.5-podman.8 ]]; then
+              git merge-base --is-ancestor HEAD refs/remotes/origin/podman
+              product=dun
+            elif [[ "$GITHUB_REPOSITORY" == zerys/dun-helper && "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-helper\.[1-9][0-9]*(-rc\.[1-9][0-9]*)?$ ]]; then
+              git merge-base --is-ancestor HEAD refs/remotes/origin/helper
+            else
+              echo "Expected the bridge tag in zerys/dun or a helper tag in zerys/dun-helper" >&2
               exit 1
             fi
-            git merge-base --is-ancestor HEAD refs/remotes/origin/podman
             version=${GITHUB_REF_NAME#v}
           fi
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$version" -o dist/dun-linux-amd64 .
+          cp install.sh dist/install.sh
           cd dist
           LC_ALL=C file dun-linux-amd64 | grep -E 'ELF 64-bit.*x86-64.*statically linked'
-          test "$(./dun-linux-amd64 version)" = "dun $version"
+          test "$(./dun-linux-amd64 version)" = "$product $version"
           ./dun-linux-amd64 user help > /dev/null
           ./dun-linux-amd64 api help > /dev/null
           ./dun-linux-amd64 upgrade help > /dev/null
           ./dun-linux-amd64 upgrade manifest > DUN-COMPAT.json
-          sha256sum dun-linux-amd64 DUN-COMPAT.json > SHA256SUMS
-          sha256sum --check SHA256SUMS
+          sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh > SHA256SUMS
+          sha256sum --strict --check SHA256SUMS
       - name: Save verified release files
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: podman-linux-amd64
+          name: dun-helper-linux-amd64
           path: |
             dist/dun-linux-amd64
             dist/SHA256SUMS
             dist/DUN-COMPAT.json
+            dist/install.sh
           if-no-files-found: error
           overwrite: true
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'zerys/dun'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && (github.repository == 'zerys/dun' || github.repository == 'zerys/dun-helper')
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: podman-release-${{ github.ref_name }}
+      group: helper-release-${{ github.ref_name }}
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: podman-linux-amd64
+          name: dun-helper-linux-amd64
           path: dist
       - name: Publish verified assets
         shell: bash
@@ -78,11 +87,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd dist
-          sha256sum --check SHA256SUMS
+          sha256sum --strict --check SHA256SUMS
+          version=${GITHUB_REF_NAME%-helper.*}
+          version=${version%-podman.*}
+          flags=(--latest)
+          if [[ "$GITHUB_REF_NAME" == *-rc.* || "$GITHUB_REF_NAME" == v1.1.5-podman.8 ]]; then
+            flags=(--prerelease)
+          fi
           cat > release-notes.md <<EOF
-          基于上游 ${GITHUB_REF_NAME%-podman.*}，提供 Linux amd64 构建。
+          基于上游 ${version}，提供 Linux amd64 构建。
 
-          菜单 19 和 dun upgrade 支持从 zerys/dun 读取定制预发行版、指定版本、备份、校验及安全回滚。兼容升级保留已启用的 NAT 和多用户配置，dun update 仍用于 sing-box。
+          dun-helper 的正式发布渠道为 zerys/dun-helper。旧 Podman 用户可先升级至过渡版本 v1.1.5-podman.8。菜单 19 和 dun upgrade 支持版本检查、备份、校验及安全回滚，dun update 仍用于更新 sing-box。
 
           [定制版升级与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
 
@@ -98,5 +113,5 @@ jobs:
 
           [配置、部署、验证与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/podman-nat.md)
           EOF
-          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS DUN-COMPAT.json \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS DUN-COMPAT.json install.sh \
+            --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" --title "$GITHUB_REF_NAME" --notes-file release-notes.md

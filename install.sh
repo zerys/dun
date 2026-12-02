@@ -1,23 +1,176 @@
 #!/bin/sh
-# dun 一键安装：下载对应架构的二进制，然后打开菜单。sh、bash 都能跑，没有 curl 就用 wget
-set -e
-[ "$(id -u)" = 0 ] || { echo "请用 root 运行"; exit 1; }
-case "$(uname -m)" in
-    x86_64|amd64) arch=amd64 ;;
-    aarch64|arm64) arch=arm64 ;;
-    *) echo "暂不支持 $(uname -m)"; exit 1 ;;
-esac
-url="https://github.com/byJoey/dun/releases/latest/download/dun-linux-$arch"
-echo "下载 dun ($arch)"
-mkdir -p /usr/local/bin
-if command -v curl >/dev/null 2>&1; then
-    curl -fL --progress-bar "$url" -o /usr/local/bin/dun.new
-elif command -v wget >/dev/null 2>&1; then
-    wget -O /usr/local/bin/dun.new "$url"
-else
-    echo "需要 curl 或 wget，先装一个，比如 apk add curl"
+# Install dun-helper from a tagged release. Upgrades use the installed dun command.
+set -eu
+umask 077
+PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin
+export PATH LC_ALL=C
+
+repo=https://github.com/zerys/dun-helper
+bindir=/usr/local/bin
+target=$bindir/dun
+configdir=/etc/dun
+systemdir=/etc/systemd/system
+systemcheck=/run/systemd/system
+openrcdir=/etc/init.d
+tty=/dev/tty
+tags='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-helper\.[1-9][0-9]*(-rc\.[1-9][0-9]*)?$'
+
+fail() {
+    printf '%s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    printf '%s\n' '用法：sh install.sh [vX.Y.Z-helper.N[-rc.N]]' \
+        '省略版本时只使用 zerys/dun-helper 最新正式发布。已有 dun 请使用定制升级或迁移指南。'
+}
+
+if [ "$#" -gt 1 ]; then
+    usage >&2
     exit 1
 fi
-chmod +x /usr/local/bin/dun.new
-mv -f /usr/local/bin/dun.new /usr/local/bin/dun
-exec /usr/local/bin/dun "$@" </dev/tty
+case "${1:-}" in
+    -h|--help) usage; exit 0 ;;
+esac
+[ "$(id -u)" = 0 ] || fail '请用 root 运行'
+[ "$(uname -s)" = Linux ] || fail '目前只发布 Linux amd64'
+case "$(uname -m)" in
+    x86_64|amd64) ;;
+    *) fail '目前只发布 Linux amd64' ;;
+esac
+for cmd in curl sha256sum awk grep wc od cmp tr ln stat df mktemp chmod rm rmdir; do
+    command -v "$cmd" >/dev/null 2>&1 || fail "缺少系统命令 $cmd，请使用具备所需命令的 Linux 环境"
+done
+if [ -d "$systemcheck" ] && command -v systemctl >/dev/null 2>&1; then
+    manager=systemd
+elif command -v rc-service >/dev/null 2>&1 && command -v rc-status >/dev/null 2>&1 && rc-status --runlevel >/dev/null 2>&1; then
+    manager=openrc
+else
+    fail '首次安装需要正在运行的 systemd 或 OpenRC'
+fi
+
+existing() {
+    [ -e "$1" ] || [ -L "$1" ]
+}
+
+ensure_fresh_install() {
+    if existing "$target" || existing "$configdir" || command -v dun >/dev/null 2>&1; then
+        fail '发现已有 dun 二进制或配置，请使用升级或迁移指南'
+    fi
+    for service in dun dun-sb; do
+        if existing "$systemdir/$service.service" || existing "$systemdir/$service.service.d"; then
+            fail "发现 $service 的 systemd 配置，请使用升级或迁移指南"
+        fi
+        if existing "$openrcdir/$service"; then
+            fail "发现 $service 的现有服务，请使用升级或迁移指南"
+        fi
+        if [ "$manager" = systemd ]; then
+            load=$(systemctl show --property=LoadState --value "$service.service" 2>/dev/null) || :
+            [ "$load" = not-found ] || fail "已有 $service 服务，或无法确认 systemd 服务不存在"
+        elif rc-service -e "$service" >/dev/null 2>&1; then
+            fail "发现 $service 的 OpenRC 服务，请使用升级或迁移指南"
+        fi
+    done
+}
+
+ensure_fresh_install
+if ! ( : <"$tty" ) 2>/dev/null; then
+    fail '请在交互式终端运行安装器'
+fi
+
+# Only operate in a root-owned, non-symlink installation directory.
+[ -d "$bindir" ] && [ ! -L "$bindir" ] || fail '安装目录不存在或为符号链接'
+for dir in "${bindir%/*}" "$bindir"; do
+    [ ! -L "$dir" ] || fail '安装目录的父路径为符号链接'
+    owner=$(stat -c '%u' "$dir") || fail '无法检查安装目录归属'
+    mode=$(stat -c '%a' "$dir") || fail '无法检查安装目录权限'
+    [ "$owner" = 0 ] && [ "$((0$mode & 022))" -eq 0 ] || fail '安装目录需由 root 拥有，且其他用户不可写'
+done
+
+tag=${1:-}
+if [ -z "$tag" ]; then
+    redirect=$(curl --disable -fsS --proto '=https' --connect-timeout 10 --max-time 30 \
+        -o /dev/null -w '%{redirect_url}' "$repo/releases/latest") || fail '未找到正式发布，请稍后重试或指定候选版本'
+    case "$redirect" in
+        "$repo/releases/tag/"*) tag=${redirect#"$repo/releases/tag/"} ;;
+        *) fail '未找到正式发布，请稍后重试或指定候选版本' ;;
+    esac
+    case "$tag" in
+        *-rc.*) fail '候选版需要明确指定版本' ;;
+    esac
+fi
+case "$tag" in
+    *[!0-9a-z.-]*) fail '版本须使用 vX.Y.Z-helper.N 或 vX.Y.Z-helper.N-rc.N' ;;
+esac
+[ "${#tag}" -le 80 ] && printf '%s\n' "$tag" | grep -Eq "$tags" || fail '版本须使用 vX.Y.Z-helper.N 或 vX.Y.Z-helper.N-rc.N'
+version=${tag#v}
+
+# Leave free space for the system and keep a hard bound on the streamed binary.
+available=$(df -Pk "$bindir" | awk 'END { print $4 }')
+case "$available" in
+    ''|*[!0-9]*) fail '无法读取安装目录磁盘空间' ;;
+esac
+[ "$available" -ge 24576 ] || fail '安装目录至少需要 24 MiB 可用空间'
+limit=$(( (available - 8192) * 1024 ))
+if [ "$limit" -gt 67108864 ]; then
+    limit=67108864
+fi
+
+staged=$(mktemp -d "$bindir/.dun-helper-install.XXXXXXXXXX") || fail '无法创建临时下载目录'
+cleanup() {
+    rm -f -- "$staged/dun-linux-amd64" "$staged/SHA256SUMS" "$staged/DUN-COMPAT.json" "$staged/required-sums" "$staged/generated-manifest"
+    rmdir -- "$staged" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+download() {
+    (
+        ulimit -f "$(( ($2 + 511) / 512 ))"
+        curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 5 \
+            --connect-timeout 10 --max-time 120 --max-filesize "$2" \
+            "$repo/releases/download/$tag/$1" -o "$staged/$1"
+    ) || fail "下载 $1 失败"
+    size=$(wc -c <"$staged/$1")
+    [ "$size" -gt 0 ] && [ "$size" -le "$2" ] || fail "$1 文件大小无效"
+}
+
+download SHA256SUMS 32768
+download DUN-COMPAT.json 32768
+download dun-linux-amd64 "$limit"
+
+# Accept exactly one checksum per expected asset and verify only fixed local filenames.
+if ! awk '
+    NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { bad = 1; next }
+    {
+        name = $2
+        sub(/^\*/, "", name)
+        if (++count[name] != 1 || (name != "dun-linux-amd64" && name != "DUN-COMPAT.json" && name != "install.sh")) {
+            bad = 1
+        } else if (name != "install.sh") {
+            print $1 "  " name
+        }
+    }
+    END { if (bad || count["dun-linux-amd64"] != 1 || count["DUN-COMPAT.json"] != 1 || count["install.sh"] != 1) exit 1 }
+' "$staged/SHA256SUMS" >"$staged/required-sums"; then
+    fail 'SHA256SUMS 文件格式无效或缺少必要资产'
+fi
+(cd "$staged" && sha256sum -c required-sums) || fail '发行文件 SHA256 校验失败'
+
+elf=$(od -An -N 20 -t x1 "$staged/dun-linux-amd64" | tr -d '[:space:]')
+case "$elf" in
+    7f454c460201*3e00) [ "${#elf}" = 40 ] || fail '候选二进制架构与 Linux amd64 不符' ;;
+    *) fail '候选二进制架构与 Linux amd64 不符' ;;
+esac
+chmod 0755 "$staged/dun-linux-amd64"
+reported=$("$staged/dun-linux-amd64" version </dev/null 2>/dev/null) || fail '候选二进制无法运行'
+[ "$reported" = "dun-helper $version" ] || fail '候选二进制报告的版本与发行标签不符'
+"$staged/dun-linux-amd64" upgrade manifest </dev/null >"$staged/generated-manifest" 2>/dev/null || fail '候选二进制无法生成兼容性清单'
+cmp -s "$staged/generated-manifest" "$staged/DUN-COMPAT.json" || fail '兼容性清单与候选二进制不符'
+
+ensure_fresh_install
+# Publishing through an exclusive hard link prevents clobbering an installation made during the download.
+ln -T -- "$staged/dun-linux-amd64" "$target" || fail '无法原子安装 dun，现有目标未覆盖'
+cleanup
+trap - EXIT HUP INT TERM
+exec "$target" <"$tty"

@@ -1,15 +1,39 @@
-# 定制版 dun 自升级和回滚
+# dun-helper 升级、迁移与回滚
 
-适用于已安装 `v1.1.5-podman.6` 或更新定制版的 Linux amd64、systemd 环境。从 `.5` 或更早版本首次安装增强版时，按发布指南手工校验并替换二进制，再重启 `dun.service`。[首次安装步骤](podman-nat.md#下载校验和备份)
+自升级适用于 Linux amd64、systemd 环境。仓库由 `zerys/dun` 迁移到 `zerys/dun-helper`，维护分支改为 `helper`。已安装的命令、服务和配置路径继续使用 `dun`、`dun.service`、`dun-sb.service` 和 `/etc/dun`。[上游项目](https://github.com/byJoey/dun)
+
+## 从 Podman 版本迁移
+
+`v1.1.5-podman.8` 是桥接版。从 `.6` 或 `.7` 更新时，先确认旧仓库的发行页已经列出 `.8`。在旧仓库仍正常提供发行资产的阶段，可运行以下命令，或在菜单 `19` 指定相同版本。
+
+```sh
+dun upgrade install v1.1.5-podman.8
+dun version
+systemctl is-active dun.service dun-sb.service
+```
+
+旧仓库仍正常提供资产且 `.8` 已是最新 Podman 发行版时，`.6` 和 `.7` 的 `dun upgrade latest` 也可取得桥接版。桥接版的版本输出仍为 `dun 1.1.5-podman.8`，供旧版自升级器校验。已启用 NAT 回源时，升级后执行 `dun nat-origin status` 核对运行状态。各部署继续使用原有用户、API Token、证书与 Cloudflare 规则。
+
+仓库改名后，仍运行 `.6` 或 `.7` 的系统请直接从 `zerys/dun-helper` 的 `.8` 发布页下载 `dun-linux-amd64`、`SHA256SUMS` 和 `DUN-COMPAT.json`，按手工步骤校验并替换二进制。旧版自升级器固定使用旧地址，手工装好桥接版后再用自升级。`.5` 或更早版本也可用手工步骤首次安装增强版。[桥接版发行页](https://github.com/zerys/dun-helper/releases/tag/v1.1.5-podman.8) · [手工安装桥接版](podman-nat.md#下载校验和备份)
+
+## 候选版与正式版
+
+仓库切换后，桥接版起的自升级器从 `zerys/dun-helper` 获取发行版。`dun upgrade latest` 优先选择已发布正式版，新版正式标签使用 `vX.Y.Z-helper.N`。正式版发布前，自动选择仍只提供桥接版。候选版 `v1.1.5-helper.1-rc.1` 供明确选择的环境测试，发布后可指定安装。
+
+```sh
+dun upgrade install v1.1.5-helper.1-rc.1
+```
+
+正式版 `v1.1.5-helper.1` 在生产验证通过后发布。当前发行页只列桥接版或候选版时，请按其发布说明继续运行桥接版或明确选择测试版本。正式版发布后，已安装桥接版的系统可用 `dun upgrade latest` 更新，新系统可使用正式版安装脚本。[发行列表](https://github.com/zerys/dun-helper/releases) · [安装脚本](../README.md#安装和迁移)
 
 ## 检查与安装
 
-以 root 身份运行 `dun`，选择 `19`，也可直接运行 `dun upgrade` 进入同一个菜单。升级源固定为 `zerys/dun` 的 GitHub Releases，包括带 **Pre-release** 标记的定制版。最新版本按 `v主版本.次版本.修订版本-podman.编号` 的数值顺序选择。 [GitHub Releases](https://github.com/zerys/dun/releases)
+以 root 身份运行 `dun`，选择 `19`，也可直接运行 `dun upgrade` 进入同一个菜单。新版优先读取正式发行版。准备试用候选版时，通过 `install VERSION` 明确指定标签。
 
 | 命令 | 操作 |
 | --- | --- |
-| `dun upgrade check` | 查看已安装版本和最新定制版 |
-| `dun upgrade latest` | 确认后更新到最新定制版 |
+| `dun upgrade check` | 查看已安装版本及可用正式版，正式版发布前显示桥接版 |
+| `dun upgrade latest` | 确认后更新到最新正式版，正式版发布前只提供桥接版 |
 | `dun upgrade install VERSION` | 确认后安装指定发布标签，将 `VERSION` 换成实际标签 |
 | `dun upgrade list` | 查看本地可用的回滚备份 |
 | `dun upgrade rollback [BACKUP-ID]` | 确认后回滚到最近或指定的本地备份 |
@@ -30,3 +54,5 @@
 升级后的检查失败时，dun 会核对数据是否变化，再尝试恢复刚备份的二进制并重启 `dun.service`。如果更新被中断，可在核对提示后用 `dun upgrade rollback` 恢复。若检测到数据漂移或报告回滚失败，保留受保护的备份，检查 `systemctl status dun.service` 和服务日志，并先查明差异。分享日志时移除凭据、节点路径和订阅链接。
 
 手工发起回滚时，可先用 `dun upgrade list` 查找备份 ID。定制版回滚保留当前用户和配置，避免用历史快照覆盖后续修改，也避免让已撤销的凭据重新生效。若备份的二进制不支持当前数据，回滚会被拒绝。存在独立 HTTPS 配置时，`.7` 会阻止回退至 `.6` 或更早版本。回退至 `.4` 或更早版本前还需按用户指南处理新增用户和远程 API。[旧版回滚要求](users.md#升级与回滚)
+
+从 `.7` 升到桥接版 `.8` 后，如尚未安装 helper 系列且有可用的 `.7` 备份，可从菜单或命令行回滚。如果当前运行 helper 版本，或保留的升级备份中已有 helper 版本，手工回滚须选择 `.8` 或更新版本。`.7` 和更早版本的更新器无法读取含有 helper 版本标签的升级备份记录。

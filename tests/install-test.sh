@@ -1,0 +1,192 @@
+#!/bin/sh
+set -eu
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+repo=https://github.com/zerys/dun-helper
+mkdir "$tmp/mock" "$tmp/assets"
+
+cat >"$tmp/mock/id" <<'EOF'
+#!/bin/sh
+printf '%s\n' 0
+EOF
+cat >"$tmp/mock/uname" <<'EOF'
+#!/bin/sh
+if [ "$1" = -s ]; then printf '%s\n' Linux; else printf '%s\n' "${MOCK_ARCH:-x86_64}"; fi
+EOF
+cat >"$tmp/mock/systemctl" <<'EOF'
+#!/bin/sh
+printf '%s\n' "${MOCK_STATE:-not-found}"
+EOF
+cat >"$tmp/mock/rc-status" <<'EOF'
+#!/bin/sh
+[ "$1" = --runlevel ] && [ "${MOCK_OPENRC:-}" = 1 ]
+EOF
+cat >"$tmp/mock/rc-service" <<'EOF'
+#!/bin/sh
+[ "$1" = -e ] && [ "$2" = "${MOCK_RC_SERVICE:-}" ]
+EOF
+cat >"$tmp/mock/stat" <<'EOF'
+#!/bin/sh
+if [ "$2" = '%u' ]; then printf '%s\n' 0; else printf '%s\n' 755; fi
+EOF
+cat >"$tmp/mock/df" <<'EOF'
+#!/bin/sh
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\nfixture 262144 0 %s 0%% /\n' "${MOCK_AVAILABLE:-262144}"
+EOF
+cat >"$tmp/mock/curl" <<'EOF'
+#!/bin/sh
+out=
+url=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o) out=$2; shift ;;
+        https://github.com/zerys/dun-helper/*) url=$1 ;;
+    esac
+    shift
+done
+case "$url" in
+    */releases/latest) printf '%s' "${MOCK_REDIRECT:-}" ;;
+    */releases/download/v1.1.5-helper.1-rc.1/*) cp "$MOCK_ASSETS/${url##*/}" "$out" ;;
+    *) exit 1 ;;
+esac
+EOF
+cat >"$tmp/mock/ln" <<'EOF'
+#!/bin/sh
+if [ "${MOCK_RACE:-}" = 1 ]; then
+    for destination in "$@"; do :; done
+    printf '%s\n' 'existing-dun' >"$destination"
+fi
+exec /usr/bin/ln "$@"
+EOF
+chmod +x "$tmp/mock/"*
+
+cat >"$tmp/fixture.go" <<'EOF'
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	switch {
+	case len(os.Args) > 1 && os.Args[1] == "version":
+		fmt.Println("dun-helper 1.1.5-helper.1-rc.1")
+	case len(os.Args) > 2 && os.Args[1] == "upgrade" && os.Args[2] == "manifest":
+		fmt.Println(`{"version":"1.1.5-helper.1-rc.1","format":1}`)
+	default:
+		if err := os.WriteFile(os.Getenv("MOCK_LAUNCHED"), []byte("menu opened\n"), 0600); err != nil {
+			os.Exit(1)
+		}
+	}
+}
+EOF
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$tmp/assets/dun-linux-amd64" "$tmp/fixture.go"
+"$tmp/assets/dun-linux-amd64" upgrade manifest >"$tmp/assets/DUN-COMPAT.json"
+cp install.sh "$tmp/assets/install.sh"
+(cd "$tmp/assets" && sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh >SHA256SUMS)
+
+new_case() {
+    testdir=$tmp/$1
+    mkdir -p "$testdir/bin" "$testdir/systemd" "$testdir/openrc"
+    : >"$testdir/tty"
+    export MOCK_ASSETS="$tmp/assets" MOCK_LAUNCHED="$testdir/launched"
+    unset MOCK_STATE MOCK_ARCH MOCK_REDIRECT MOCK_AVAILABLE MOCK_RACE MOCK_OPENRC MOCK_RC_SERVICE
+    sed \
+        -e "s|^PATH=.*|PATH=$tmp/mock:/usr/bin:/bin|" \
+        -e "s|^bindir=.*|bindir=$testdir/bin|" \
+        -e "s|^configdir=.*|configdir=$testdir/config|" \
+        -e "s|^systemdir=.*|systemdir=$testdir/systemd|" \
+        -e "s|^systemcheck=.*|systemcheck=$testdir/systemd|" \
+        -e "s|^openrcdir=.*|openrcdir=$testdir/openrc|" \
+        -e "s|^tty=.*|tty=$testdir/tty|" \
+        install.sh >"$testdir/install.sh"
+}
+
+reject() {
+    expected=$1
+    shift
+    if sh "$testdir/install.sh" "$@" >"$testdir/stdout" 2>"$testdir/stderr"; then
+        printf 'Unexpected install success: %s\n' "$testdir" >&2
+        exit 1
+    fi
+    if ! grep -F "$expected" "$testdir/stderr" >/dev/null; then
+        cat "$testdir/stderr" >&2
+        exit 1
+    fi
+    [ ! -e "$MOCK_LAUNCHED" ]
+}
+
+tag=v1.1.5-helper.1-rc.1
+new_case no-stable
+reject '未找到正式发布'
+[ ! -e "$testdir/bin/dun" ]
+
+new_case explicit-rc-required
+export MOCK_REDIRECT="$repo/releases/tag/$tag"
+reject '候选版需要明确指定版本'
+
+new_case old-tag
+export MOCK_REDIRECT="$repo/releases/tag/v1.1.5-podman.8"
+reject '版本须使用'
+reject '版本须使用' v1.1.5-podman.8
+
+new_case wrong-arch
+export MOCK_ARCH=aarch64
+reject '目前只发布 Linux amd64' "$tag"
+
+new_case low-space
+export MOCK_AVAILABLE=24575
+reject '至少需要 24 MiB' "$tag"
+
+new_case preexisting-binary
+printf '%s\n' 'preserve this' >"$testdir/bin/dun"
+reject '发现已有 dun' "$tag"
+[ "$(cat "$testdir/bin/dun")" = 'preserve this' ]
+
+new_case preexisting-config
+ln -s "$testdir/does-not-exist" "$testdir/config"
+reject '发现已有 dun' "$tag"
+
+new_case preexisting-service
+export MOCK_STATE=loaded
+reject '已有 dun 服务' "$tag"
+
+new_case preexisting-openrc-service
+rmdir "$testdir/systemd"
+export MOCK_OPENRC=1 MOCK_RC_SERVICE=dun-sb
+reject '发现 dun-sb 的 OpenRC 服务' "$tag"
+
+new_case changed-hash
+cp -r "$tmp/assets" "$testdir/corrupt"
+export MOCK_ASSETS="$testdir/corrupt"
+printf '%s\n' '{} ' >"$MOCK_ASSETS/DUN-COMPAT.json"
+reject 'SHA256 校验失败' "$tag"
+[ ! -e "$testdir/bin/dun" ]
+
+new_case incompatible-manifest
+cp -r "$tmp/assets" "$testdir/incompatible"
+export MOCK_ASSETS="$testdir/incompatible"
+printf '%s\n' '{}' >"$MOCK_ASSETS/DUN-COMPAT.json"
+(cd "$MOCK_ASSETS" && sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh >SHA256SUMS)
+reject '兼容性清单与候选二进制不符' "$tag"
+[ ! -e "$testdir/bin/dun" ]
+
+new_case atomic-race
+export MOCK_RACE=1
+reject '无法原子安装' "$tag"
+[ "$(cat "$testdir/bin/dun")" = 'existing-dun' ]
+
+new_case success
+sh "$testdir/install.sh" "$tag"
+cmp "$testdir/bin/dun" "$MOCK_ASSETS/dun-linux-amd64"
+[ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]
+
+new_case success-openrc
+rmdir "$testdir/systemd"
+export MOCK_OPENRC=1
+sh "$testdir/install.sh" "$tag"
+cmp "$testdir/bin/dun" "$MOCK_ASSETS/dun-linux-amd64"
+[ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]

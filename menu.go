@@ -536,7 +536,7 @@ func statusLine(st *State) {
 func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
 	for {
 		fmt.Print("\033[H\033[2J")
-		fmt.Printf("════════════════ dun %s ════════════════\n", version)
+		fmt.Printf("════════════════ %s %s ════════════════\n", productName, version)
 		statusLine(st)
 		fmt.Print(`────────────────────────────────────────────
   1. 安装 Reality 偷自己
@@ -558,7 +558,7 @@ func menu(st *State, initialize func() *State, nat *natOriginMenuUI) {
  16. IP 变了：同步解析
  17. 更换节点域名
  18. 更换 Cloudflare 凭据 / 域名
- 19. 升级 / 回滚 dun 定制版
+ 19. 升级 / 回滚 dun-helper
  20. 全部卸载
 ────────────────────────────────────────────
  21. 出站分流：WARP、落地代理

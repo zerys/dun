@@ -25,6 +25,74 @@ func TestUpgradeKeepsDirectAPITransportCompatible(t *testing.T) {
 	}
 }
 
+func TestUpgradeRecognizesLegacyAndHelperVersionOutput(t *testing.T) {
+	for _, raw := range []string{"1.1.5-podman.7", "1.1.5-podman.8", "1.1.5-helper.1-rc.1", "1.1.5-helper.1"} {
+		want := mustUpgradeVersion(t, raw)
+		got, err := parseUpgradeVersionOutput(productVersionLine(raw))
+		if err != nil || got != want {
+			t.Fatalf("version output for %s: %v, %v", raw, got, err)
+		}
+	}
+	for _, output := range []string{"dun-helper 1.1.5-podman.8", "dun 1.1.5-helper.1", "dun-helper v1.1.5-helper.1", "dun-helper  1.1.5-helper.1"} {
+		if _, err := parseUpgradeVersionOutput(output); err == nil {
+			t.Fatalf("accepted incorrect version output %q", output)
+		}
+	}
+}
+
+func TestUpgradeMigratesThroughBridgeAndKeepsCurrentUserState(t *testing.T) {
+	u, data, calls := testDunUpdater(t)
+	legacy := mustUpgradeVersion(t, "1.1.5-podman.7")
+	bridge := mustUpgradeVersion(t, upgradeBridgeTag)
+	candidate := mustUpgradeVersion(t, "1.1.5-helper.1-rc.1")
+	stable := mustUpgradeVersion(t, "1.1.5-helper.1")
+	if err := os.WriteFile(u.backups.Binary, []byte(legacy.String()), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpgradeBackupVersion(legacy, bridge, nil); err != nil {
+		t.Fatalf("initial bridge rollback must remain available: %v", err)
+	}
+	current := legacy
+	for _, next := range []upgradeVersion{bridge, candidate, stable} {
+		stage := testUpgradeStage(t, u.backups, next.String())
+		if err := u.switchBinary(stage, next, current, currentUpgradeManifest(next.String())); err != nil {
+			t.Fatalf("upgrade %s to %s: %v", current.tag(), next.tag(), err)
+		}
+		assertUpgradeFile(t, data, `{"users":[{"enabled":true}]}`)
+		current = next
+	}
+	if err := checkUpgradeBackupVersion(legacy, stable, nil); err == nil {
+		t.Fatal("allowed a rollback that would leave a helper backup unreadable")
+	}
+	items, err := u.backups.list()
+	if err != nil || len(items) != 2 || *calls != 3 {
+		t.Fatalf("retained backups: %d, restarts: %d, error: %v", len(items), *calls, err)
+	}
+	if err := checkUpgradeBackupVersion(legacy, bridge, items); err == nil {
+		t.Fatal("allowed an old rollback from a bridge with existing helper backups")
+	}
+	if err := checkUpgradeBackupVersion(bridge, stable, items); err != nil {
+		t.Fatal(err)
+	}
+	const disabled = `{"users":[{"enabled":false}]}`
+	if err := os.WriteFile(data, []byte(disabled), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stage, err := u.backups.read(items[0].ID)
+	if err != nil || stage.Tag != candidate.tag() {
+		t.Fatalf("missing the candidate rollback backup: %v", err)
+	}
+	file, err := stage.stage(u.backups)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.switchBinary(file, candidate, stable, currentUpgradeManifest(candidate.String())); err != nil {
+		t.Fatal(err)
+	}
+	assertUpgradeFile(t, u.backups.Binary, candidate.String())
+	assertUpgradeFile(t, data, disabled)
+}
+
 func TestUpgradePreservesCurrentDataAndBinaryOnlyRollback(t *testing.T) {
 	u, data, calls := testDunUpdater(t)
 	old, next := mustUpgradeVersion(t, "1.1.5-podman.6"), mustUpgradeVersion(t, "1.1.5-podman.7")
