@@ -20,7 +20,7 @@ dun-helper 是 [byJoey/dun](https://github.com/byJoey/dun) 的增强版，基于
 dun upgrade install v1.1.5-helper.1-rc.1
 ```
 
-尚未安装 dun 的 Linux amd64、systemd 测试机也可以明确指定候选版。候选版发布后，以 root 身份在交互式终端运行。
+尚未安装 dun 的 Linux amd64 测试机也可以明确指定候选版。安装器支持 systemd 和 OpenRC。候选版发布后，以 root 身份在交互式终端运行。
 
 ```bash
 bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.5-helper.1-rc.1/install.sh) v1.1.5-helper.1-rc.1

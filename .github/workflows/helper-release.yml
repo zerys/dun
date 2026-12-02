@@ -2,10 +2,10 @@ name: dun-helper CI and release
 
 on:
   push:
-    branches: [podman, helper]
-    tags: ["v1.1.5-podman.8", "v*-helper.*"]
+    branches: [helper]
+    tags: ["v*-helper.*"]
   pull_request:
-    branches: [main, podman, helper]
+    branches: [main, helper]
 
 permissions:
   contents: read
@@ -31,24 +31,19 @@ jobs:
         shell: bash
         run: |
           version=dev
-          product=dun-helper
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            if [[ "$GITHUB_REPOSITORY" == zerys/dun && "$GITHUB_REF_NAME" == v1.1.5-podman.8 ]]; then
-              git merge-base --is-ancestor HEAD refs/remotes/origin/podman
-              product=dun
-            elif [[ "$GITHUB_REPOSITORY" == zerys/dun-helper && "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-helper\.[1-9][0-9]*(-rc\.[1-9][0-9]*)?$ ]]; then
-              git merge-base --is-ancestor HEAD refs/remotes/origin/helper
-            else
-              echo "Expected the bridge tag in zerys/dun or a helper tag in zerys/dun-helper" >&2
+            if [[ "$GITHUB_REPOSITORY" != zerys/dun-helper || ! "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-helper\.[1-9][0-9]*(-rc\.[1-9][0-9]*)?$ ]]; then
+              echo "Expected a helper tag in zerys/dun-helper" >&2
               exit 1
             fi
+            git merge-base --is-ancestor HEAD refs/remotes/origin/helper
             version=${GITHUB_REF_NAME#v}
           fi
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$version" -o dist/dun-linux-amd64 .
           cp install.sh dist/install.sh
           cd dist
           LC_ALL=C file dun-linux-amd64 | grep -E 'ELF 64-bit.*x86-64.*statically linked'
-          test "$(./dun-linux-amd64 version)" = "$product $version"
+          test "$(./dun-linux-amd64 version)" = "dun-helper $version"
           ./dun-linux-amd64 user help > /dev/null
           ./dun-linux-amd64 api help > /dev/null
           ./dun-linux-amd64 upgrade help > /dev/null
@@ -69,7 +64,7 @@ jobs:
           overwrite: true
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag' && (github.repository == 'zerys/dun' || github.repository == 'zerys/dun-helper')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'zerys/dun-helper'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -89,9 +84,8 @@ jobs:
           cd dist
           sha256sum --strict --check SHA256SUMS
           version=${GITHUB_REF_NAME%-helper.*}
-          version=${version%-podman.*}
           flags=(--latest)
-          if [[ "$GITHUB_REF_NAME" == *-rc.* || "$GITHUB_REF_NAME" == v1.1.5-podman.8 ]]; then
+          if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
             flags=(--prerelease)
           fi
           cat > release-notes.md <<EOF
