@@ -12,35 +12,22 @@ dun-helper 是 byJoey/dun 的增强版，面向 Linux VPS，包括 Debian KVM、
 
 ## 安装和迁移
 
-已运行 `.6` 或 `.7` 的系统先按迁移指南安装桥接版 `.8`。已有原版 `1.1.6` 节点的测试服务器走原版迁移流程，继续使用原有节点及订阅。[Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [原版迁移](docs/upgrade.md#从上游原版迁移)
-
-`v1.1.6-helper.2-rc.1` 是供手动选择的候选版，加入 Alpine OpenRC 下的迁移、升级、回滚及 NAT 回源支持。其发布页提供资产后，运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 systemd 系统可指定版本升级。旧候选版的内置迁移和升级只支持 systemd。已装旧候选版的 Alpine 请使用指南中的引导升级。[Alpine 使用说明](docs/upgrade.md#alpine-openrc)
-
-```bash
-dun upgrade install v1.1.6-helper.2-rc.1
-```
-
-尚未安装 dun 的 Linux amd64 测试机也可明确指定候选版。候选版发布后，以 root 身份在交互式终端运行。Debian 等有 Bash 的系统可用下列命令，Alpine 可用默认 Shell 下载并运行脚本。[Alpine 安装命令](docs/upgrade.md#alpine-openrc)
-
-```bash
-bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.6-helper.2-rc.1/install.sh) v1.1.6-helper.2-rc.1
-```
-
-正式版待 Debian/NAT 和 Alpine OpenRC 的候选版验收通过后再发布。GitHub **Latest** 列出正式版后，新系统可以使用该发行版附带的安装脚本。[候选版验收](docs/upgrade.md#候选版验收)
+正式版 `v1.1.6-helper.2` 提供 Linux amd64 二进制。GitHub **Latest** 列出该版本后，尚未安装 dun 的服务器可用发行版附带的安装器。以 root 身份在交互式终端运行。Alpine 可用默认 Shell 下载安装脚本。[Alpine 安装命令](docs/upgrade.md#alpine-openrc)
 
 ```bash
 bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
 ```
 
-正式版已发布且发行页的安装脚本暂不可用时，可从维护分支取得备用脚本。脚本仍从发行页获取对应二进制和校验文件。
+运行 `v1.1.6-helper.2-rc.1` 的 systemd 或 OpenRC 系统，以及仍运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 systemd 系统，可以在正式版发布后检查并升级。
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/zerys/dun-helper/helper/install.sh)
+dun upgrade check
+dun upgrade latest
 ```
 
-安装器默认走新装。已有上游原版使用 `--migrate`。已有定制版通过 `dun upgrade` 或桥接版迁移流程更新。[升级与迁移指南](docs/upgrade.md)
+已有官方原版 `1.1.5` 或 `1.1.6` 的系统使用安装器的 `--migrate`，沿用现有节点和订阅。旧 Podman 版本先安装桥接版 `.8`。旧候选版 `v1.1.6-helper.1-rc.1` 的内置升级仅支持 systemd，运行它的 Alpine 使用引导升级。[原版迁移](docs/upgrade.md#从上游原版迁移) · [Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [Alpine 引导升级](docs/upgrade.md#alpine-openrc)
 
-[发行列表](https://github.com/zerys/dun-helper/releases) · [发行前的安装选择](docs/upgrade.md#候选版与正式版) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
+[发行列表](https://github.com/zerys/dun-helper/releases) · [版本选择与回滚](docs/upgrade.md) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
 ## 上游功能
 
@@ -381,8 +368,10 @@ Let's Encrypt 按公网 NS 委派查询验证记录。dun 遇到此错误时会�
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dun .
 ```
 
-维护分支 `helper` 使用 GitHub Actions 构建和检查 Linux amd64 发行资产。`v1.1.6-helper.2-rc.1` 供候选版测试。正式版待实机验收后由维护者发布。
+维护分支 `helper` 使用 GitHub Actions 构建 Linux amd64 发行资产，CI 也检查 Linux arm64 能否构建。当前发行版只提供 amd64 安装资产。
 
-## 后续开发
+## 维护与验证
 
-Debian 和 Alpine 均纳入 CI，Linux arm64 当前只做构建检查。上游同步会准备 PR，维护者审核后手动创建合并提交，保留上游提交历史，再删除临时同步分支。[上游同步](docs/upgrade.md#上游同步)
+Debian 和 Alpine 均纳入 CI。隔离的 Alpine OpenRC 集成测试覆盖原版迁移、升级、回滚和本地 HTTPS / WebSocket。Alpine 经公网 Cloudflare 的 NAT 回源仍需在部署环境验证。[Alpine 使用说明](docs/upgrade.md#alpine-openrc)
+
+正式版后进入维护期，暂停新增功能，继续处理安全与稳定性问题。上游同步只准备 PR 和检查结果，维护者审核后手动创建合并提交并删除临时分支。[上游同步](docs/upgrade.md#上游同步)

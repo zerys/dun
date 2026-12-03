@@ -110,5 +110,28 @@ jobs:
 
           [配置、部署、验证与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/podman-nat.md)
           EOF
+          if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.2 ]]; then
+            cat >> release-notes.md <<'EOF'
+
+          ## 安装与升级
+
+          新装 Linux amd64 使用正式版的一键安装入口。已运行 `v1.1.6-helper.2-rc.1` 的 systemd 或 OpenRC 部署可执行 `dun upgrade latest`。
+
+          ```bash
+          bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
+          ```
+
+          ## 生产验证
+
+          - Podman NAT 从过渡版升级到候选版后，两项服务运行正常，数据完整性通过，保留了原有用户、协议授权和有效期。回源 TLS、Cloudflare 规则和 WebSocket 101 已验证。
+          - Netcup Debian 从官方原版 v1.1.6 迁移到候选版，随后从本地备份回滚至原版并再次完成迁移。服务、数据、候选资产 SHA256 和原有节点监听已验证。
+          - 两台生产 VPS 的原客户端均已通过原有节点传输实际流量，并成功刷新原订阅。
+          - Alpine OpenRC 已在隔离环境验证迁移、升级、回滚、到期撤销和本地 NAT TLS/WebSocket。Alpine 上的 Cloudflare 公网回源和规则待实测。
+          - Linux ARM64 已通过静态交叉构建，真机安装、升级和回滚待验证。本次仅提供 Linux amd64 资产。
+          - 上游同步已在 GitHub 上成功手动触发，两分支均已包含上游 v1.1.6。真实新版本触发的 main 快进、集成 PR、候选测试和异常回报待端到端实测。
+
+          此版本进入稳定维护，暂停新增功能。
+          EOF
+          fi
           gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS DUN-COMPAT.json install.sh \
             --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
