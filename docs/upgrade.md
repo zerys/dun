@@ -1,6 +1,6 @@
 # dun-helper 升级、迁移与回滚
 
-`v1.1.6-helper.2` 和 `v1.1.6-helper.2-rc.1` 的迁移、自升级和回滚适用于 Linux amd64 的 systemd 及 OpenRC。旧候选版 `v1.1.6-helper.1-rc.1` 的内置迁移和自升级仅适用于 systemd。仓库由 `zerys/dun` 迁至 `zerys/dun-helper`，维护分支为 `helper`，部署继续使用 `dun` 和 `/etc/dun`。[Alpine 使用说明](#alpine-openrc) · [上游项目](https://github.com/byJoey/dun)
+正式版 `v1.1.6-helper.2` 的迁移、自升级和回滚适用于 Linux amd64 的 systemd 及 OpenRC。`v1.1.6-helper.3-rc.1` 计划同时支持 Linux amd64 和 arm64。旧候选版 `v1.1.6-helper.1-rc.1` 的内置迁移和自升级仅适用于 systemd。仓库由 `zerys/dun` 迁至 `zerys/dun-helper`，维护分支为 `helper`，部署继续使用 `dun` 和 `/etc/dun`。[双架构候选版](#双架构候选版试用与验收) · [Alpine 使用说明](#alpine-openrc) · [上游项目](https://github.com/byJoey/dun)
 
 ## 从 Podman 版本迁移
 
@@ -10,7 +10,7 @@
 
 ## 从上游原版迁移
 
-迁移入口适用于由 systemd 或 OpenRC 管理的 Linux amd64 上游官方 `1.1.5` 或 `1.1.6` 安装。迁移会校验发行资产和本机上游二进制，备份原版及本地配置，然后原子替换 dun 二进制并重启 dun 服务。继续使用现有 sing-box、端口和域名、证书、节点凭据及订阅。先确认原有节点和订阅可用。待 `v1.1.6-helper.2` 正式发布后，在 root 终端按服务管理器选择命令。下例用于 Debian 等 systemd 系统。[OpenRC 迁移命令](#alpine-openrc)
+迁移入口适用于由 systemd 或 OpenRC 管理的上游官方 `1.1.5` 或 `1.1.6` 安装。迁移会校验发行资产和本机上游二进制，备份原版及本地配置，然后原子替换 dun 二进制并重启 dun 服务。继续使用现有 sing-box、端口和域名、证书、节点凭据及订阅。先确认原有节点和订阅可用。以下示例用于 Debian 等 Linux amd64 的 systemd 环境。[ARM64 迁移命令](#双架构候选版试用与验收) · [OpenRC 迁移命令](#alpine-openrc)
 
 ```bash
 dun version
@@ -27,9 +27,9 @@ dun upgrade list
 
 ## 候选版与正式版
 
-桥接版起的自升级器从 `zerys/dun-helper` 获取发行版。`dun upgrade latest` 优先选择已发布的正式版，正式版发布前只提供 systemd 桥接版。候选版需使用 `dun upgrade install VERSION` 明确指定标签。
+桥接版起的自升级器从 `zerys/dun-helper` 获取发行版。`dun upgrade latest` 选择当前架构可用的正式版。有兼容桥接版时可作为回退选项。候选版需使用 `dun upgrade install VERSION` 明确指定标签。目前 GitHub **Latest** 为仅提供 amd64 的 `v1.1.6-helper.2`。ARM64 实机验收和正式发布完成后，ARM64 系统也可使用 `dun upgrade latest`。
 
-`v1.1.6-helper.2` 正式发布后，运行 `v1.1.6-helper.2-rc.1` 的 systemd 或 OpenRC 系统，以及仍运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 systemd 系统，可在 root 终端升级。旧候选版的 Alpine 使用下方引导流程。[Alpine 引导升级](#alpine-openrc)
+运行 `v1.1.6-helper.2-rc.1` 的 amd64 systemd 或 OpenRC 系统，以及运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 amd64 systemd 系统，可在 root 终端升级。旧候选版的 Alpine 使用下方引导流程。[Alpine 引导升级](#alpine-openrc)
 
 ```sh
 dun upgrade check
@@ -39,6 +39,59 @@ dun upgrade verify-data
 ```
 
 升级前后分别检查两个服务，使用 systemd 的 `systemctl is-active dun.service dun-sb.service` 或 OpenRC 的 `rc-service dun status` 和 `rc-service dun-sb status`。已启用 NAT 回源时，执行 `dun nat-origin status` 并用原客户端复测。已启用管理 API 时，执行 `dun api status`，再用原 Token 发起一个只读请求。[发行列表](https://github.com/zerys/dun-helper/releases) · [新机安装](../README.md#安装和迁移)
+
+## 双架构候选版试用与验收
+
+`v1.1.6-helper.3-rc.1` 的安装器和升级器自动选择本机二进制。`x86_64` 对应 `dun-linux-amd64`，`aarch64` 对应 `dun-linux-arm64`。同一个发布版本共用 `SHA256SUMS`、`DUN-COMPAT.json` 和 `install.sh`。菜单、CLI、服务名及配置目录沿用现有约定。资产发布后，在 root 交互式终端明确指定候选版本。ARM64 直接试用候选版，无需安装仅提供 amd64 资产的 Podman 桥接版。
+
+**ARM64 新机。** 当前系统应显示 `aarch64`。以下命令使用默认 Shell 下载并安装，适用于 Debian 和 Alpine。装好后选择一个现有协议并用客户端检查真实流量，再运行下文的服务和数据检查。
+
+```sh
+uname -m
+tag=v1.1.6-helper.3-rc.1
+curl -fsSLo install.sh "https://github.com/zerys/dun-helper/releases/download/$tag/install.sh" && sh install.sh "$tag"
+```
+
+**ARM64 原版迁移。** 适用于官方 `1.1.5` 或 `1.1.6` 的本机 arm64 二进制。安装器会核对原版的架构和上游发布摘要，并保留原版备份。迁移前记录 `dun version`，用原客户端确认原节点和订阅可用，检查对应的两个服务。执行以下命令后再次确认版本。正式版发布前使用同一个候选标签。
+
+```sh
+dun version
+tag=v1.1.6-helper.3-rc.1
+curl -fsSLo install.sh "https://github.com/zerys/dun-helper/releases/download/$tag/install.sh" &&
+  sh install.sh --migrate "$tag" && dun version
+```
+
+**amd64 回归升级。** 在已有正式版 `v1.1.6-helper.2` 的试用服务器上运行以下命令，检查实际代理流量、订阅、已启用的 NAT 回源及管理 API。
+
+```sh
+dun upgrade install v1.1.6-helper.3-rc.1
+```
+
+**安装和迁移后检查。** `dun version` 应显示 `dun-helper 1.1.6-helper.3-rc.1`。systemd 下两个服务应为 `active`，OpenRC 下应为 `started`。迁移后复测原节点实际流量与原订阅。
+
+```sh
+# 使用 systemd 的服务器
+systemctl is-active dun.service dun-sb.service
+# 使用 OpenRC 的服务器
+rc-service dun status
+rc-service dun-sb status
+```
+
+确认正在运行候选版后再执行数据检查。原版迁移后 `dun user status` 应识别受保护的默认账号，`dun upgrade list` 应列出原版备份。
+
+```sh
+dun upgrade verify-data
+dun user status
+dun upgrade list
+```
+
+**ARM64 原版回滚。** 在增加增强版配置前，将 `BACKUP-ID` 替换为 `dun upgrade list` 显示的原版备份 ID。回滚后核对版本与迁移前一致，重新检查服务，用原客户端传输实际流量并刷新原订阅。[回滚条件](#失败与回滚)
+
+```sh
+dun upgrade rollback BACKUP-ID && dun version
+```
+
+正式发布待 amd64 升级回归及 ARM64 实机安装、迁移和回滚验收通过。
 
 ## 候选版验收
 
@@ -67,7 +120,7 @@ dun upgrade verify-data
 
 ## 检查、备份与数据兼容
 
-升级前检查系统架构和可用磁盘空间，从同一个发布版本下载预编译二进制、`SHA256SUMS` 和 `DUN-COMPAT.json`。校验通过后，dun 备份当前二进制及本地配置，原子替换二进制，然后通过 systemd 或 OpenRC 重启 dun 服务。升级后核对主进程已载入新二进制、两个服务仍在运行，且新二进制可读取已有用户及回源配置。设置了独立 HTTPS 管理监听器时，也会验证本地 HTTPS 接入。已启用 NAT 回源时，会核验本地 TLS 和公网 WebSocket 握手。由 dun 管理的回源另外核对 Cloudflare Full (strict) 和认证请求头。已有用户、节点、订阅、有效期、管理凭据、证书及 Cloudflare 规则继续使用。
+升级前检查系统架构和可用磁盘空间，从同一发布版本下载本机架构的预编译二进制、`SHA256SUMS` 和 `DUN-COMPAT.json`。检查文件摘要、二进制架构与兼容性后，dun 备份当前二进制及本地配置，原子替换二进制，然后通过 systemd 或 OpenRC 重启 dun 服务。升级后核对主进程已载入新二进制、两个服务仍在运行，且新二进制可读取已有用户及回源配置。设置了独立 HTTPS 管理监听器时，也会验证本地 HTTPS 接入。已启用 NAT 回源时，会核验本地 TLS 和公网 WebSocket 握手。由 dun 管理的回源另外核对 Cloudflare Full (strict) 和认证请求头。已有用户、节点、订阅、有效期、管理凭据、证书及 Cloudflare 规则继续使用。
 
 自升级只安装声明支持当前数据格式的定制版。遇到不兼容的格式时会停止，历史版本没有兼容性声明时也不会自动安装。需要转换数据格式的版本须先按对应发行说明处理。
 
@@ -92,7 +145,7 @@ systemctl is-active dun.service dun-sb.service
 
 ## Alpine OpenRC
 
-在 Linux amd64 Alpine 的 root 终端运行下列命令。安装器需要 `curl` 和系统信任库，精简系统可用 `apk add --no-cache curl ca-certificates` 补齐。`v1.1.6-helper.2` 正式发布后，可从 **Latest** 下载安装器，再选择新装或原版迁移。
+在 Alpine 的 root 终端运行安装器。安装器需要 `curl` 和系统信任库，精简系统可用 `apk add --no-cache curl ca-certificates` 补齐。AMD64 可用下列 **Latest** 入口。ARM64 试用使用明确的候选版标签。[ARM64 候选版命令](#双架构候选版试用与验收)
 
 ```sh
 curl -fsSLo install.sh https://github.com/zerys/dun-helper/releases/latest/download/install.sh

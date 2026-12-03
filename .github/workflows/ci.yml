@@ -17,11 +17,17 @@ permissions:
 
 jobs:
   linux:
-    name: Linux (${{ matrix.distro }})
-    runs-on: ubuntu-latest
+    name: Linux (${{ matrix.distro }}, ${{ matrix.platform.arch }})
+    runs-on: ${{ matrix.platform.runner }}
     strategy:
       fail-fast: false
       matrix:
+        distro: [Debian, Alpine]
+        platform:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
         include:
           - distro: Debian
             image: bookworm
@@ -73,19 +79,37 @@ jobs:
           cache: false
       - run: go test -race ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
-      - name: Verify experimental ARM64 build
-        shell: bash
-        run: |
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$RUNNER_TEMP/dun-linux-arm64" .
-          LC_ALL=C file "$RUNNER_TEMP/dun-linux-arm64" | grep -E 'ELF 64-bit.*ARM aarch64.*statically linked'
-
   openrc:
-    name: OpenRC integration
+    name: OpenRC integration (${{ matrix.arch }}, upstream ${{ matrix.upstream }})
     if: >-
       github.repository == 'zerys/dun-helper' &&
       (inputs.revision != '' || (github.event_name == 'push' &&
       (github.ref == 'refs/heads/helper' || startsWith(github.ref, 'refs/tags/v'))))
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            upstream: v1.1.6
+            upstream_sha: 9edabbba7587743a88799952bb069f35ceaa5f03bf02e6af552e7c3801716898
+            sing_box_sha: eeefe94753321ecf679d5f12e5e7c287889304be50a7185b975a55a6e900fc39
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            upstream: v1.1.5
+            upstream_sha: e8aa75cdc863a0eefed7196508107c8377ddc4eb4a854841c33183bbe705b0e6
+            sing_box_sha: bac1ea2997b5483704d851bc734a88bad97843c026f3458b6440b064ecc2594f
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            upstream: v1.1.6
+            upstream_sha: 2232451caa00263d857d7688a1df148bd8838de0410086da5d5de108212b86ce
+            sing_box_sha: bac1ea2997b5483704d851bc734a88bad97843c026f3458b6440b064ecc2594f
+    env:
+      ARCH: ${{ matrix.arch }}
+      UPSTREAM_TAG: ${{ matrix.upstream }}
+      UPSTREAM_SHA: ${{ matrix.upstream_sha }}
+      SING_BOX_SHA: ${{ matrix.sing_box_sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -99,19 +123,18 @@ jobs:
         run: |
           fixtures="$RUNNER_TEMP/openrc-fixtures"
           mkdir -p "$fixtures"
+          test "$(go env GOARCH)" = "$ARCH"
           CGO_ENABLED=0 go test -c -o "$fixtures/dun.test" .
-          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.2-rc.1' -o "$fixtures/candidate-dun" .
-          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.2-rc.2' -o "$fixtures/successor-dun" .
+          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.3-rc.1' -o "$fixtures/candidate-dun" .
+          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.3' -o "$fixtures/successor-dun" .
           cd "$fixtures"
           curl --fail --location --silent --show-error --retry 3 --max-time 120 \
-            -o original-dun https://github.com/byJoey/dun/releases/download/v1.1.6/dun-linux-amd64
+            -o original-dun "https://github.com/byJoey/dun/releases/download/$UPSTREAM_TAG/dun-linux-$ARCH"
+          sing_box="sing-box-1.14.7-linux-$ARCH-musl"
           curl --fail --location --silent --show-error --retry 3 --max-time 120 \
-            -o sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64-musl.tar.gz
-          sha256sum --strict --check <<'EOF'
-          9edabbba7587743a88799952bb069f35ceaa5f03bf02e6af552e7c3801716898  original-dun
-          eeefe94753321ecf679d5f12e5e7c287889304be50a7185b975a55a6e900fc39  sing-box.tar.gz
-          EOF
-          tar -xOzf sing-box.tar.gz sing-box-1.14.7-linux-amd64-musl/sing-box > sing-box
+            -o sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/$sing_box.tar.gz"
+          printf '%s  original-dun\n%s  sing-box.tar.gz\n' "$UPSTREAM_SHA" "$SING_BOX_SHA" | sha256sum --strict --check
+          tar -xOzf sing-box.tar.gz "$sing_box/sing-box" > sing-box
           chmod +x original-dun sing-box
           cp "$GITHUB_WORKSPACE/tests/openrc-integration.sh" .
       - name: Exercise install, migration, service restart and rollback
@@ -122,5 +145,6 @@ jobs:
           RUN apk add --no-cache openrc openssl curl ca-certificates
           EOF
           docker run --rm --init --privileged --network none --env DUN_TEST_ISOLATED=1 \
+            --env "DUN_TEST_UPSTREAM_VERSION=$UPSTREAM_TAG" \
             --volume "$RUNNER_TEMP/openrc-fixtures:/test:ro" dun-openrc-test \
             sh /test/openrc-integration.sh /test/dun.test /test/original-dun /test/candidate-dun /test/sing-box /test/successor-dun

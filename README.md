@@ -1,6 +1,6 @@
 # dun-helper
 
-dun-helper 是 byJoey/dun 的增强版，面向 Linux VPS，包括 Debian KVM、Alpine OpenRC、LXC 和 Podman。`helper` 是维护分支，发行文件提供 Linux amd64 构建。各环境使用 `dun` 命令和 `/etc/dun` 配置目录，服务分别由 systemd 或 OpenRC 管理。项目已同步上游 `v1.1.6` 的两项改进。Reality 端口变更或卸载 CF WS 后，若订阅入口变化，dun 会提示并显示新地址。DNS 验证找不到 TXT 记录时，dun 会检查域名的 NS 委派。[上游 v1.1.6 发布说明](https://github.com/byJoey/dun/releases/tag/v1.1.6)
+dun-helper 是 byJoey/dun 的增强版，面向 Linux VPS，包括 Debian KVM、Alpine OpenRC、LXC 和 Podman。`helper` 是维护分支。各环境使用 `dun` 命令和 `/etc/dun` 配置目录，服务分别由 systemd 或 OpenRC 管理。项目已同步上游 `v1.1.6` 的两项改进。Reality 端口变更或卸载 CF WS 后，若订阅入口变化，dun 会提示并显示新地址。DNS 验证找不到 TXT 记录时，dun 会检查域名的 NS 委派。[上游 v1.1.6 发布说明](https://github.com/byJoey/dun/releases/tag/v1.1.6)
 
 ## 主要功能
 
@@ -12,13 +12,13 @@ dun-helper 是 byJoey/dun 的增强版，面向 Linux VPS，包括 Debian KVM、
 
 ## 安装和迁移
 
-正式版 `v1.1.6-helper.2` 提供 Linux amd64 二进制。GitHub **Latest** 列出该版本后，尚未安装 dun 的服务器可用发行版附带的安装器。以 root 身份在交互式终端运行。Alpine 可用默认 Shell 下载安装脚本。[Alpine 安装命令](docs/upgrade.md#alpine-openrc)
+正式版 `v1.1.6-helper.2` 提供 Linux amd64 二进制。尚未安装 dun 的 amd64 服务器可使用 GitHub **Latest** 的安装器。以 root 身份在交互式终端运行。Alpine 可用默认 Shell 下载安装脚本。[Alpine 安装命令](docs/upgrade.md#alpine-openrc)
 
 ```bash
 bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
 ```
 
-运行 `v1.1.6-helper.2-rc.1` 的 systemd 或 OpenRC 系统，以及仍运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 systemd 系统，可以在正式版发布后检查并升级。
+运行 `v1.1.6-helper.2-rc.1` 的 amd64 systemd 或 OpenRC 系统，以及运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 amd64 systemd 系统，可以检查并升级正式版。
 
 ```bash
 dun upgrade check
@@ -26,6 +26,8 @@ dun upgrade latest
 ```
 
 已有官方原版 `1.1.5` 或 `1.1.6` 的系统使用安装器的 `--migrate`，沿用现有节点和订阅。旧 Podman 版本先安装桥接版 `.8`。旧候选版 `v1.1.6-helper.1-rc.1` 的内置升级仅支持 systemd，运行它的 Alpine 使用引导升级。[原版迁移](docs/upgrade.md#从上游原版迁移) · [Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [Alpine 引导升级](docs/upgrade.md#alpine-openrc)
+
+`v1.1.6-helper.3-rc.1` 计划同时提供 Linux amd64 和 arm64 资产。安装器和自升级自动选择本机架构，命令和服务名沿用原有方式。候选版发布后，ARM64 使用明确的版本标签进行新装或原版迁移。ARM64 正式版通过实机验收并发布后，可使用 **Latest** 安装器或 `dun upgrade latest`。[双架构候选版试用与验收](docs/upgrade.md#双架构候选版试用与验收)
 
 [发行列表](https://github.com/zerys/dun-helper/releases) · [版本选择与回滚](docs/upgrade.md) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
@@ -368,7 +370,7 @@ Let's Encrypt 按公网 NS 委派查询验证记录。dun 遇到此错误时会�
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dun .
 ```
 
-维护分支 `helper` 使用 GitHub Actions 构建 Linux amd64 发行资产，CI 也检查 Linux arm64 能否构建。当前发行版只提供 amd64 安装资产。
+维护分支 `helper` 使用 GitHub Actions 构建发行资产。正式版 `v1.1.6-helper.2` 只提供 Linux amd64 资产。`v1.1.6-helper.3-rc.1` 计划同时提供两个架构的二进制、共享的 `SHA256SUMS` 和 `DUN-COMPAT.json`，以及同一份 `install.sh`。
 
 ## 维护与验证
 

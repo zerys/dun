@@ -35,6 +35,14 @@ func TestOpenRCIntegration(t *testing.T) {
 		t.Fatal("OpenRC runlevel is unavailable")
 	}
 	upstream, candidate, singbox := os.Getenv("DUN_TEST_UPSTREAM"), os.Getenv("DUN_TEST_CANDIDATE"), os.Getenv("DUN_TEST_SING_BOX")
+	upstreamTag := os.Getenv("DUN_TEST_UPSTREAM_VERSION")
+	if upstreamTag == "" {
+		upstreamTag = "v1.1.6"
+	}
+	upstreamVersion, err := parseUpgradeBackupVersion(upstreamTag)
+	if err != nil || !upstreamVersion.upstream {
+		t.Fatal("expected an official upstream migration fixture")
+	}
 	successor := os.Getenv("DUN_TEST_SUCCESSOR")
 	for _, path := range []string{upstream, candidate, singbox, successor} {
 		if !filepath.IsAbs(path) {
@@ -133,11 +141,11 @@ func TestOpenRCIntegration(t *testing.T) {
 	checkMigration()
 	invoke(selfPath, "upgrade", "verify-data")
 	backups, err := systemUpgradeBackups().list()
-	if err != nil || len(backups) == 0 || backups[0].Tag != "v1.1.6" {
+	if err != nil || len(backups) == 0 || backups[0].Tag != upstreamVersion.tag() {
 		t.Fatalf("missing upstream rollback backup: %v", err)
 	}
 	invoke(selfPath, "upgrade", "rollback", backups[0].ID)
-	if got := strings.TrimSpace(invoke(selfPath, "version")); got != "dun 1.1.6" {
+	if got := strings.TrimSpace(invoke(selfPath, "version")); got != "dun "+upstreamVersion.String() {
 		t.Fatalf("rollback version: %s", got)
 	}
 	checkMigration()

@@ -8,15 +8,22 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 )
 
-// Published Linux amd64 assets from byJoey/dun. An upstream executable can
+// Published Linux assets from byJoey/dun. An upstream executable can
 // participate in local migration and rollback without a compatibility manifest.
-var upstreamUpgradeHashes = map[string]string{
-	"1.1.5": "b70d493ed66e18e923fd2e6f5fb5aab67607c1edcc4e11b78684860eb6c620fe",
-	"1.1.6": "9edabbba7587743a88799952bb069f35ceaa5f03bf02e6af552e7c3801716898",
+var upstreamUpgradeHashes = map[string]map[string]string{
+	"amd64": {
+		"1.1.5": "b70d493ed66e18e923fd2e6f5fb5aab67607c1edcc4e11b78684860eb6c620fe",
+		"1.1.6": "9edabbba7587743a88799952bb069f35ceaa5f03bf02e6af552e7c3801716898",
+	},
+	"arm64": {
+		"1.1.5": "e8aa75cdc863a0eefed7196508107c8377ddc4eb4a854841c33183bbe705b0e6",
+		"1.1.6": "2232451caa00263d857d7688a1df148bd8838de0410086da5d5de108212b86ce",
+	},
 }
 
 func parseUpstreamVersion(raw string) (upgradeVersion, bool) {
@@ -84,7 +91,7 @@ func migrateUpstreamDun() error {
 	u.health, u.rollbackHealth = checkUpstreamMigrationHealth, checkUpstreamMigrationHealth
 	current, err := u.current()
 	if err != nil || !current.upstream {
-		return errors.Join(errors.New("仅支持迁移官方 dun 1.1.5 或 1.1.6 Linux amd64"), err)
+		return errors.Join(fmt.Errorf("仅支持迁移官方 dun 1.1.5 或 1.1.6 Linux %s", runtime.GOARCH), err)
 	}
 	if pending, err := u.pending(); err != nil {
 		return err

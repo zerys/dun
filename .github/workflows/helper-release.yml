@@ -13,9 +13,22 @@ jobs:
 
   build:
     needs: test
-    runs-on: ubuntu-latest
+    name: Build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86-64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: ARM aarch64
     env:
       CGO_ENABLED: "0"
+      ARCH: ${{ matrix.arch }}
+      ELF_MACHINE: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -24,7 +37,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - name: Build and verify Linux amd64
+      - name: Build and execute the native Linux binary
         shell: bash
         run: |
           version=dev
@@ -36,24 +49,61 @@ jobs:
             git merge-base --is-ancestor HEAD refs/remotes/origin/helper
             version=${GITHUB_REF_NAME#v}
           fi
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$version" -o dist/dun-linux-amd64 .
-          cp install.sh dist/install.sh
+          test "$(go env GOARCH)" = "$ARCH"
+          asset="dun-linux-$ARCH"
+          GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$asset" .
           cd dist
-          LC_ALL=C file dun-linux-amd64 | grep -E 'ELF 64-bit.*x86-64.*statically linked'
-          test "$(./dun-linux-amd64 version)" = "dun-helper $version"
-          ./dun-linux-amd64 user help > /dev/null
-          ./dun-linux-amd64 api help > /dev/null
-          ./dun-linux-amd64 upgrade help > /dev/null
-          ./dun-linux-amd64 upgrade manifest > DUN-COMPAT.json
-          sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh > SHA256SUMS
-          sha256sum --strict --check SHA256SUMS
-      - name: Save verified release files
+          LC_ALL=C file "$asset" | grep -E "ELF 64-bit.*$ELF_MACHINE.*statically linked"
+          test "$(./"$asset" version)" = "dun-helper $version"
+          ./"$asset" user help > /dev/null
+          ./"$asset" api help > /dev/null
+          ./"$asset" upgrade help > /dev/null
+          ./"$asset" upgrade manifest > "DUN-COMPAT-$ARCH.json"
+      - name: Save verified native files
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: dun-helper-linux-amd64
+          name: dun-helper-linux-${{ matrix.arch }}
+          path: |
+            dist/dun-linux-${{ matrix.arch }}
+            dist/DUN-COMPAT-${{ matrix.arch }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  package:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dun-helper-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Assemble and verify both architectures
+        shell: bash
+        run: |
+          cp install.sh dist/install.sh
+          cd dist
+          cmp DUN-COMPAT-amd64.json DUN-COMPAT-arm64.json
+          mv DUN-COMPAT-amd64.json DUN-COMPAT.json
+          sha256sum dun-linux-amd64 dun-linux-arm64 DUN-COMPAT.json install.sh > SHA256SUMS
+          sha256sum --strict --check SHA256SUMS
+      - name: Verify the shipped helper.2 amd64 updater accepts both asset entries
+        shell: bash
+        run: bash tests/upgrade-helper2-compat.sh "$GITHUB_WORKSPACE/dist" "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dun-helper-verified-release
           path: |
             dist/dun-linux-amd64
+            dist/dun-linux-arm64
             dist/SHA256SUMS
             dist/DUN-COMPAT.json
             dist/install.sh
@@ -62,7 +112,7 @@ jobs:
 
   release:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'zerys/dun-helper'
-    needs: build
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -71,7 +121,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dun-helper-linux-amd64
+          name: dun-helper-verified-release
           path: dist
       - name: Publish verified assets
         shell: bash
@@ -86,13 +136,13 @@ jobs:
             flags=(--prerelease)
           fi
           cat > release-notes.md <<EOF
-          基于上游 ${version}，提供 Linux amd64 构建。
+          基于上游 ${version}，提供 Linux amd64 与 arm64 静态二进制。安装器和升级器按当前架构选择资产，两种架构使用同一份 SHA256SUMS 与兼容清单。
 
           dun-helper 现从 zerys/dun-helper 发布。已安装过渡版 v1.1.5-podman.8 的用户可通过 dun upgrade 更新。上游 1.1.6 的 Reality 订阅地址变更提示及证书 DNS 委派诊断已合入。
 
           Alpine OpenRC 支持原版迁移、增强版升级和安全回滚，也可使用多用户管理、有效期、独立订阅、远程 HTTPS API 和 Cloudflare NAT 回源。CI 在 Debian 和 Alpine 上运行测试，并在实际 OpenRC 服务中验证迁移、升级、回滚、到期撤销和本地 HTTPS / WebSocket。
 
-          下载资产 install.sh 支持新机安装。Linux amd64 上通过 systemd 或 OpenRC 运行的官方原版 dun 1.1.5 和 1.1.6 可用 install.sh --migrate 指定此标签迁移，保留原有节点、证书、订阅和 sing-box 配置。迁移会验证下载、备份原版并核对服务。dun update 仍用于更新 sing-box。
+          下载资产 install.sh 支持新机安装。Linux amd64 或 arm64 上通过 systemd 或 OpenRC 运行的官方原版 dun 1.1.5 和 1.1.6 可用 install.sh --migrate 指定此标签迁移，保留原有节点、证书、订阅和 sing-box 配置。迁移会验证下载、备份原版并核对服务。dun update 仍用于更新 sing-box。
 
           GitHub Actions 定时检查 byJoey/dun 的正式发布，快进 main，并在需要时向 helper 创建集成 PR。同步工作流回填测试结论，合并及发布由维护者手动执行。
 
@@ -110,6 +160,22 @@ jobs:
 
           [配置、部署、验证与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/podman-nat.md)
           EOF
+          if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.3-rc.1 ]]; then
+            cat >> release-notes.md <<'EOF'
+
+          ## ARM64 候选版验收
+
+          已在原生 ARM64 CI 验证 Debian 和 Alpine 检查、OpenRC 下官方原版 1.1.5 / 1.1.6 的迁移、回滚及增强版升级。生产 ARM64 VPS 的原客户端和订阅验收仍待确认。现有 amd64 helper.2 升级器也已通过本版双架构资产及原兼容清单的检查。
+
+          已运行官方原版的 Bash 用户可在 root 终端运行：
+
+          ```bash
+          bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/download/v1.1.6-helper.3-rc.1/install.sh) --migrate v1.1.6-helper.3-rc.1
+          ```
+
+          已运行增强版的 amd64 用户可执行 `dun upgrade install v1.1.6-helper.3-rc.1`。GitHub Latest 继续提供正式版。
+          EOF
+          fi
           if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.2 ]]; then
             cat >> release-notes.md <<'EOF'
 
@@ -133,5 +199,5 @@ jobs:
           此版本进入稳定维护，暂停新增功能。
           EOF
           fi
-          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 SHA256SUMS DUN-COMPAT.json install.sh \
+          gh release create "$GITHUB_REF_NAME" dun-linux-amd64 dun-linux-arm64 SHA256SUMS DUN-COMPAT.json install.sh \
             --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" --title "$GITHUB_REF_NAME" --notes-file release-notes.md

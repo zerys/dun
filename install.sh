@@ -40,11 +40,13 @@ case "${1:-}" in
     -h|--help) usage; exit 0 ;;
 esac
 [ "$(id -u)" = 0 ] || fail '请用 root 运行'
-[ "$(uname -s)" = Linux ] || fail '目前只发布 Linux amd64'
+[ "$(uname -s)" = Linux ] || fail '目前只发布 Linux amd64 和 arm64'
 case "$(uname -m)" in
-    x86_64|amd64) ;;
-    *) fail '目前只发布 Linux amd64' ;;
+    x86_64|amd64) arch=amd64; elf_machine=3e00 ;;
+    aarch64|arm64) arch=arm64; elf_machine=b700 ;;
+    *) fail '目前只发布 Linux amd64 和 arm64' ;;
 esac
+asset=dun-linux-$arch
 for cmd in curl sha256sum awk grep wc od cmp tr ln stat df mktemp chmod rm rmdir; do
     command -v "$cmd" >/dev/null 2>&1 || fail "缺少系统命令 $cmd，请使用具备所需命令的 Linux 环境"
 done
@@ -145,7 +147,7 @@ fi
 
 staged=$(mktemp -d "$bindir/.dun-helper-install.XXXXXXXXXX") || fail '无法创建临时下载目录'
 cleanup() {
-    rm -f -- "$staged/dun-linux-amd64" "$staged/SHA256SUMS" "$staged/DUN-COMPAT.json" "$staged/required-sums" "$staged/generated-manifest"
+    rm -f -- "$staged/$asset" "$staged/SHA256SUMS" "$staged/DUN-COMPAT.json" "$staged/required-sums" "$staged/generated-manifest"
     rmdir -- "$staged" 2>/dev/null || :
 }
 trap cleanup EXIT
@@ -163,47 +165,48 @@ download() {
 }
 
 download SHA256SUMS 32768
-download DUN-COMPAT.json 32768
-download dun-linux-amd64 "$limit"
 
-# Accept exactly one checksum per expected asset and verify only fixed local filenames.
-if ! awk '
+# Older releases have only the amd64 binary. Verify the selected binary and the shared manifest.
+if ! awk -v selected="$asset" '
     NF != 2 || length($1) != 64 || $1 !~ /^[0-9a-f]+$/ { bad = 1; next }
     {
         name = $2
         sub(/^\*/, "", name)
-        if (++count[name] != 1 || (name != "dun-linux-amd64" && name != "DUN-COMPAT.json" && name != "install.sh")) {
+        if (++count[name] != 1 || (name != "dun-linux-amd64" && name != "dun-linux-arm64" && name != "DUN-COMPAT.json" && name != "install.sh")) {
             bad = 1
-        } else if (name != "install.sh") {
+        } else if (name == selected || name == "DUN-COMPAT.json") {
             print $1 "  " name
         }
     }
-    END { if (bad || count["dun-linux-amd64"] != 1 || count["DUN-COMPAT.json"] != 1 || count["install.sh"] != 1) exit 1 }
+    END { if (bad || count[selected] != 1 || count["dun-linux-amd64"] != 1 || count["DUN-COMPAT.json"] != 1 || count["install.sh"] != 1) exit 1 }
 ' "$staged/SHA256SUMS" >"$staged/required-sums"; then
-    fail 'SHA256SUMS 文件格式无效或缺少必要资产'
+    fail "SHA256SUMS 文件格式无效或缺少 Linux $arch 所需资产"
 fi
+download DUN-COMPAT.json 32768
+download "$asset" "$limit"
 (cd "$staged" && sha256sum -c required-sums) || fail '发行文件 SHA256 校验失败'
 
-elf=$(od -An -N 20 -t x1 "$staged/dun-linux-amd64" | tr -d '[:space:]')
+binary=$staged/$asset
+elf=$(od -An -N 20 -t x1 "$binary" | tr -d '[:space:]')
 case "$elf" in
-    7f454c460201*3e00) [ "${#elf}" = 40 ] || fail '候选二进制架构与 Linux amd64 不符' ;;
-    *) fail '候选二进制架构与 Linux amd64 不符' ;;
+    7f454c46020101*"$elf_machine") [ "${#elf}" = 40 ] || fail "候选二进制架构与 Linux $arch 不符" ;;
+    *) fail "候选二进制架构与 Linux $arch 不符" ;;
 esac
-chmod 0755 "$staged/dun-linux-amd64"
-reported=$("$staged/dun-linux-amd64" version </dev/null 2>/dev/null) || fail '候选二进制无法运行'
+chmod 0755 "$binary"
+reported=$("$binary" version </dev/null 2>/dev/null) || fail '候选二进制无法运行'
 [ "$reported" = "dun-helper $version" ] || fail '候选二进制报告的版本与发行标签不符'
-"$staged/dun-linux-amd64" upgrade manifest </dev/null >"$staged/generated-manifest" 2>/dev/null || fail '候选二进制无法生成兼容性清单'
+"$binary" upgrade manifest </dev/null >"$staged/generated-manifest" 2>/dev/null || fail '候选二进制无法生成兼容性清单'
 cmp -s "$staged/generated-manifest" "$staged/DUN-COMPAT.json" || fail '兼容性清单与候选二进制不符'
 
 if [ "$migrate" = yes ]; then
     # The verified candidate owns the migration lock, checks, snapshot and recovery.
-    "$staged/dun-linux-amd64" upgrade migrate-upstream <"$tty"
+    "$binary" upgrade migrate-upstream <"$tty"
     exit 0
 fi
 
 ensure_fresh_install
 # Publishing through an exclusive hard link prevents clobbering an installation made during the download.
-ln -T -- "$staged/dun-linux-amd64" "$target" || fail '无法原子安装 dun，现有目标未覆盖'
+ln -T -- "$binary" "$target" || fail '无法原子安装 dun，现有目标未覆盖'
 cleanup
 trap - EXIT HUP INT TERM
 exec "$target" <"$tty"

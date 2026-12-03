@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,6 @@ const (
 	upgradeBridgeTag        = "v1.1.5-podman.8"
 	upgradeReleaseAPI       = "https://api.github.com/repos/" + upgradeRepository + "/releases"
 	upgradeDownloadBase     = "https://github.com/" + upgradeRepository + "/releases/download/"
-	upgradeBinaryAsset      = "dun-linux-amd64"
 	upgradeSumsAsset        = "SHA256SUMS"
 	upgradeManifestAsset    = "DUN-COMPAT.json"
 	maxUpgradeBinarySize    = 64 << 20
@@ -151,6 +151,17 @@ type githubUpgradeAsset struct {
 	Digest string `json:"digest"`
 }
 
+func upgradeELFMachine(arch string) elf.Machine {
+	switch arch {
+	case "amd64":
+		return elf.EM_X86_64
+	case "arm64":
+		return elf.EM_AARCH64
+	default:
+		return elf.EM_NONE
+	}
+}
+
 func newUpgradeHTTPClient() *http.Client {
 	return &http.Client{
 		Timeout: 2 * time.Minute,
@@ -183,17 +194,20 @@ func trustedUpgradeRedirect(target, origin *url.URL) bool {
 }
 
 func fetchUpgradeRelease(requested *upgradeVersion) (upgradeRelease, error) {
-	return fetchUpgradeReleaseWithClient(newUpgradeHTTPClient(), requested)
+	return fetchUpgradeReleaseWithClient(newUpgradeHTTPClient(), requested, runtime.GOARCH)
 }
 
-func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersion) (upgradeRelease, error) {
+func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersion, arch string) (upgradeRelease, error) {
+	if upgradeELFMachine(arch) == elf.EM_NONE {
+		return upgradeRelease{}, errors.New("定制发布目前仅支持 Linux amd64 和 arm64")
+	}
 	if requested != nil {
 		var item githubUpgradeRelease
 		_, err := readUpgradeJSON(client, upgradeReleaseAPI+"/tags/"+requested.tag(), &item)
 		if err != nil {
 			return upgradeRelease{}, err
 		}
-		selected, err := validateUpgradeRelease(item)
+		selected, err := validateUpgradeRelease(item, arch)
 		if err != nil {
 			return upgradeRelease{}, err
 		}
@@ -217,7 +231,7 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 			return upgradeRelease{}, errors.New("GitHub 发布列表格式不正确")
 		}
 		for _, item := range items {
-			candidate, err := validateUpgradeRelease(item)
+			candidate, err := validateUpgradeRelease(item, arch)
 			if err != nil || seen[candidate.Version] {
 				continue
 			}
@@ -225,7 +239,7 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 			switch {
 			case candidate.Version.helper && !candidate.Prerelease && candidate.Version.compare(stable.Version) > 0:
 				stable = candidate
-			case candidate.Version.tag() == upgradeBridgeTag:
+			case arch == "amd64" && candidate.Version.tag() == upgradeBridgeTag:
 				bridge = candidate
 			}
 		}
@@ -236,13 +250,16 @@ func fetchUpgradeReleaseWithClient(client *http.Client, requested *upgradeVersio
 			if bridge.BinarySize > 0 {
 				return bridge, nil
 			}
-			return upgradeRelease{}, errors.New("未找到包含兼容清单和 Linux amd64 资产的正式发行版或迁移版本")
+			if arch == "amd64" {
+				return upgradeRelease{}, errors.New("未找到包含兼容清单和 Linux amd64 资产的正式发行版或迁移版本")
+			}
+			return upgradeRelease{}, fmt.Errorf("未找到包含兼容清单和 Linux %s 资产的正式发行版", arch)
 		}
 	}
 	return upgradeRelease{}, errors.New("GitHub 发布列表页数超出查询上限，请明确指定版本")
 }
 
-func validateUpgradeRelease(item githubUpgradeRelease) (upgradeRelease, error) {
+func validateUpgradeRelease(item githubUpgradeRelease, arch string) (upgradeRelease, error) {
 	v, err := parseUpgradeVersion(item.TagName)
 	if err != nil || v.tag() != item.TagName || item.Draft {
 		return upgradeRelease{}, errors.New("该标签不是已发布的 dun-helper 或历史 Podman 版本")
@@ -251,11 +268,12 @@ func validateUpgradeRelease(item githubUpgradeRelease) (upgradeRelease, error) {
 		return upgradeRelease{}, errors.New("发行标签与 GitHub 的预发行标记不一致")
 	}
 	result := upgradeRelease{Version: v, Prerelease: item.Prerelease}
+	binaryAsset := "dun-linux-" + arch
 	for _, asset := range item.Assets {
 		var dest *githubUpgradeAsset
 		var maxSize int64 = maxUpgradeSmallAsset
 		switch asset.Name {
-		case upgradeBinaryAsset:
+		case binaryAsset:
 			dest, maxSize = &result.binary, maxUpgradeBinarySize
 		case upgradeManifestAsset:
 			dest = &result.manifest
@@ -281,7 +299,7 @@ func validateUpgradeRelease(item githubUpgradeRelease) (upgradeRelease, error) {
 		*dest = asset
 	}
 	if result.binary.Name == "" || result.sums.Name == "" || result.manifest.Name == "" {
-		return upgradeRelease{}, errors.New("发行版缺少 Linux amd64 二进制、SHA256SUMS 或 DUN-COMPAT.json")
+		return upgradeRelease{}, fmt.Errorf("发行版缺少 Linux %s 二进制、SHA256SUMS 或 DUN-COMPAT.json", arch)
 	}
 	result.BinarySize = result.binary.Size
 	return result, nil
@@ -326,7 +344,7 @@ func validUpgradeSHA256(hash string) bool {
 	return err == nil
 }
 
-func parseUpgradeChecksums(text string) (map[string]string, error) {
+func parseUpgradeChecksums(text, binaryAsset string) (map[string]string, error) {
 	sums := make(map[string]string)
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSuffix(line, "\r")
@@ -342,7 +360,7 @@ func parseUpgradeChecksums(text string) (map[string]string, error) {
 		}
 		sums[name] = line[:64]
 	}
-	if sums[upgradeBinaryAsset] == "" || sums[upgradeManifestAsset] == "" {
+	if sums[binaryAsset] == "" || sums[upgradeManifestAsset] == "" {
 		return nil, errors.New("SHA256SUMS 缺少二进制或兼容清单的校验值")
 	}
 	return sums, nil
@@ -357,7 +375,7 @@ func downloadUpgradeReleaseWithClient(client *http.Client, release upgradeReleas
 	if err := copyUpgradeAsset(client, release.sums, "", &sumsBuf); err != nil {
 		return upgradeManifest{}, err
 	}
-	sums, err := parseUpgradeChecksums(sumsBuf.String())
+	sums, err := parseUpgradeChecksums(sumsBuf.String(), release.binary.Name)
 	if err != nil {
 		return upgradeManifest{}, err
 	}
@@ -370,7 +388,7 @@ func downloadUpgradeReleaseWithClient(client *http.Client, release upgradeReleas
 	if err := decoder.Decode(&manifest); err != nil || decoder.Decode(new(any)) != io.EOF || manifest.Version != release.Version.String() {
 		return upgradeManifest{}, errors.New("发行版兼容清单格式无效或版本不匹配")
 	}
-	if err := copyUpgradeAsset(client, release.binary, sums[upgradeBinaryAsset], output); err != nil {
+	if err := copyUpgradeAsset(client, release.binary, sums[release.binary.Name], output); err != nil {
 		return upgradeManifest{}, err
 	}
 	return manifest, nil
@@ -397,15 +415,19 @@ func copyUpgradeAsset(client *http.Client, asset githubUpgradeAsset, expected st
 	return nil
 }
 
-func verifyUpgradeELF(filename string) error {
+func verifyUpgradeELF(filename, arch string) error {
+	machine := upgradeELFMachine(arch)
+	if machine == elf.EM_NONE {
+		return errors.New("定制发布目前仅支持 Linux amd64 和 arm64")
+	}
 	f, err := elf.Open(filename)
 	if err != nil {
 		return errors.New("候选二进制不是有效的 Linux ELF 文件")
 	}
 	defer f.Close()
-	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Machine != elf.EM_X86_64 ||
+	if f.Class != elf.ELFCLASS64 || f.Data != elf.ELFDATA2LSB || f.Machine != machine ||
 		(f.Type != elf.ET_EXEC && f.Type != elf.ET_DYN) || (f.OSABI != elf.ELFOSABI_NONE && f.OSABI != elf.ELFOSABI_LINUX) {
-		return errors.New("候选二进制与 Linux amd64 架构不匹配")
+		return fmt.Errorf("候选二进制与 Linux %s 架构不匹配", arch)
 	}
 	entry := false
 	for _, p := range f.Progs {

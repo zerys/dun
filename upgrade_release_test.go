@@ -17,6 +17,8 @@ import (
 	"testing"
 )
 
+const upgradeAMD64TestAsset = "dun-linux-amd64"
+
 func TestUpgradeVersionCanonicalOrdering(t *testing.T) {
 	invalid := []string{"v1.1.5", "v1.1.5-podman.0", "1.1.5-podman.06", "v01.1.5-podman.6", "1.1.5-podman.6/extra",
 		" v1.1.5-podman.6", "v1.1.5-podman.6+build", "v1.1.5-podman.8-rc.1", "v1.1.5-helper.0", "v1.1.5-helper.1-rc.0", "v1.1.5-helper.1-rc.01",
@@ -64,7 +66,7 @@ func TestUpgradeReleaseSelectionPaginatesAndSelectsStableHelper(t *testing.T) {
 			return nil
 		}
 	})}
-	got, err := fetchUpgradeReleaseWithClient(client, nil)
+	got, err := fetchUpgradeReleaseWithClient(client, nil, "amd64")
 	if err != nil || got.Version.tag() != latest.TagName || got.Prerelease || got.BinarySize != 128 || len(requests) != 2 {
 		t.Fatalf("wrong newest installable stable release: %+v, %v, %v", got, err, requests)
 	}
@@ -82,15 +84,66 @@ func TestLatestUpgradeUsesOnlyBridgeWithoutStableHelper(t *testing.T) {
 	client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
 		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, old, bridge})
 	})}
-	got, err := fetchUpgradeReleaseWithClient(client, nil)
+	got, err := fetchUpgradeReleaseWithClient(client, nil, "amd64")
 	if err != nil || got.Version.tag() != upgradeBridgeTag || !got.Prerelease {
 		t.Fatalf("bridge fallback: %+v, %v", got, err)
 	}
 	client.Transport = upgradeTestTransport(func(req *http.Request) *http.Response {
 		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, old})
 	})
-	if _, err := fetchUpgradeReleaseWithClient(client, nil); err == nil {
+	if _, err := fetchUpgradeReleaseWithClient(client, nil, "amd64"); err == nil {
 		t.Fatal("latest offered an RC or a historical Podman release without the bridge")
+	}
+}
+
+func TestUpgradeReleaseSelectsMatchingArchitecture(t *testing.T) {
+	const armAsset = "dun-linux-arm64"
+	bridge := fixtureUpgradeRelease(upgradeBridgeTag)
+	amdOnly := fixtureUpgradeRelease("v1.1.6-helper.4")
+	stable := fixtureUpgradeRelease("v1.1.6-helper.3", armAsset)
+	rc := fixtureUpgradeRelease("v1.1.6-helper.5-rc.1", armAsset)
+	client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
+		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, amdOnly, stable, bridge})
+	})}
+	for _, tc := range []struct {
+		arch, tag, asset string
+	}{
+		{"amd64", amdOnly.TagName, upgradeAMD64TestAsset},
+		{"arm64", stable.TagName, armAsset},
+	} {
+		release, err := fetchUpgradeReleaseWithClient(client, nil, tc.arch)
+		if err != nil || release.Version.tag() != tc.tag || release.binary.Name != tc.asset ||
+			release.binary.URL != upgradeDownloadBase+tc.tag+"/"+tc.asset {
+			t.Fatalf("%s latest release: %+v, %v", tc.arch, release, err)
+		}
+	}
+
+	client.Transport = upgradeTestTransport(func(req *http.Request) *http.Response {
+		return upgradeFixtureJSON(t, []githubUpgradeRelease{rc, amdOnly, bridge})
+	})
+	if _, err := fetchUpgradeReleaseWithClient(client, nil, "arm64"); err == nil || !strings.Contains(err.Error(), "arm64") {
+		t.Fatalf("ARM64 must not fall back to an amd64 stable release or bridge: %v", err)
+	}
+	client.Transport = upgradeTestTransport(func(req *http.Request) *http.Response {
+		if req.URL.Path == "/repos/"+upgradeRepository+"/releases/tags/"+rc.TagName {
+			return upgradeFixtureJSON(t, rc)
+		}
+		return upgradeFixtureJSON(t, amdOnly)
+	})
+	rcVersion, _ := parseUpgradeVersion(rc.TagName)
+	if release, err := fetchUpgradeReleaseWithClient(client, &rcVersion, "arm64"); err != nil || release.binary.Name != armAsset || !release.Prerelease {
+		t.Fatalf("explicit ARM64 candidate: %+v, %v", release, err)
+	}
+	amdVersion, _ := parseUpgradeVersion(amdOnly.TagName)
+	if _, err := fetchUpgradeReleaseWithClient(client, &amdVersion, "arm64"); err == nil || !strings.Contains(err.Error(), "arm64") {
+		t.Fatalf("explicit amd64-only release accepted for ARM64: %v", err)
+	}
+	client.Transport = upgradeTestTransport(func(req *http.Request) *http.Response {
+		t.Fatalf("unsupported architecture sent an update request: %s", req.URL)
+		return nil
+	})
+	if _, err := fetchUpgradeReleaseWithClient(client, nil, "riscv64"); err == nil {
+		t.Fatal("unsupported architecture accepted")
 	}
 }
 
@@ -124,7 +177,7 @@ func TestExplicitUpgradeSupportsRCCandidatesAndHistoricalMetadata(t *testing.T) 
 			}
 			return upgradeFixtureJSON(t, fixture)
 		})}
-		got, err := fetchUpgradeReleaseWithClient(client, &want)
+		got, err := fetchUpgradeReleaseWithClient(client, &want, "amd64")
 		if (err != nil) != tc.wantError {
 			t.Errorf("unexpected explicit selection result for %+v: %v", tc, err)
 		}
@@ -163,7 +216,7 @@ func TestExplicitUpgradeReleaseRejectsAmbiguousAssetsAndWrongTag(t *testing.T) {
 				}
 				return upgradeFixtureJSON(t, fixture)
 			})}
-			if _, err := fetchUpgradeReleaseWithClient(client, &want); err == nil {
+			if _, err := fetchUpgradeReleaseWithClient(client, &want, "amd64"); err == nil {
 				t.Fatal("accepted untrusted release assets")
 			}
 		})
@@ -174,7 +227,7 @@ func TestUpgradeAssetVerification(t *testing.T) {
 	fixture := fixtureUpgradeRelease("v1.1.5-podman.6")
 	binary := []byte("synthetic fixture, not executable")
 	manifest := []byte(`{"version":"1.1.5-podman.6","format":1,"state_schema":1,"users_schema":1,"nat_schema":1,"api_schema":1}`)
-	sums := []byte(sumUpgradeTest(binary) + "  " + upgradeBinaryAsset + "\n" + sumUpgradeTest(manifest) + "  " + upgradeManifestAsset + "\n")
+	sums := []byte(sumUpgradeTest(binary) + "  " + upgradeAMD64TestAsset + "\n" + sumUpgradeTest(manifest) + "  " + upgradeManifestAsset + "\n")
 	for _, tc := range []struct {
 		name                   string
 		binary, manifest, sums []byte
@@ -185,14 +238,14 @@ func TestUpgradeAssetVerification(t *testing.T) {
 		{"wrong binary hash", []byte(strings.Repeat("x", len(binary))), manifest, sums, false, "SHA256"},
 		{"wrong manifest hash", binary, []byte(strings.Repeat(" ", len(manifest))), sums, false, "SHA256"},
 		{"wrong metadata digest", binary, manifest, sums, false, "SHA256"},
-		{"missing manifest checksum", binary, manifest, []byte(sumUpgradeTest(binary) + "  " + upgradeBinaryAsset + "\n"), false, "SHA256SUMS"},
+		{"missing manifest checksum", binary, manifest, []byte(sumUpgradeTest(binary) + "  " + upgradeAMD64TestAsset + "\n"), false, "SHA256SUMS"},
 		{"duplicate binary checksum", binary, manifest, append(bytes.Clone(sums), sums...), false, "重复"},
 		{"short binary", binary[:len(binary)-1], manifest, sums, false, "大小"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			item := fixture
 			item.Assets = append([]githubUpgradeAsset(nil), fixture.Assets...)
-			assets := map[string][]byte{upgradeBinaryAsset: tc.binary, upgradeManifestAsset: tc.manifest, upgradeSumsAsset: tc.sums}
+			assets := map[string][]byte{upgradeAMD64TestAsset: tc.binary, upgradeManifestAsset: tc.manifest, upgradeSumsAsset: tc.sums}
 			for i := range item.Assets {
 				a := &item.Assets[i]
 				a.Size = int64(len(assets[a.Name]))
@@ -206,7 +259,7 @@ func TestUpgradeAssetVerification(t *testing.T) {
 			if tc.name == "wrong metadata digest" {
 				item.Assets[0].Digest = "sha256:" + strings.Repeat("0", 64)
 			}
-			selected, err := validateUpgradeRelease(item)
+			selected, err := validateUpgradeRelease(item, "amd64")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -237,8 +290,62 @@ func TestUpgradeAssetVerification(t *testing.T) {
 	}
 }
 
+func TestUpgradeAssetVerificationUsesSelectedArchitectureChecksum(t *testing.T) {
+	const armAsset = "dun-linux-arm64"
+	fixture := fixtureUpgradeRelease("v1.1.6-helper.3", armAsset)
+	amd64 := []byte("amd64 fixture binary")
+	arm64 := []byte("arm64 fixture binary")
+	m := currentUpgradeManifest("1.1.6-helper.3")
+	manifest, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	common := sumUpgradeTest(amd64) + "  " + upgradeAMD64TestAsset + "\n" + sumUpgradeTest(manifest) + "  " + upgradeManifestAsset + "\n"
+	for _, tc := range []struct {
+		name        string
+		armChecksum string
+	}{
+		{"both architectures", sumUpgradeTest(arm64) + "  " + armAsset + "\n"},
+		{"missing ARM64 checksum", ""},
+		{"incorrect ARM64 checksum", sumUpgradeTest(amd64) + "  " + armAsset + "\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assets := map[string][]byte{armAsset: arm64, upgradeManifestAsset: manifest, upgradeSumsAsset: []byte(common + tc.armChecksum)}
+			item := fixture
+			item.Assets = append([]githubUpgradeAsset(nil), fixture.Assets...)
+			for i := range item.Assets {
+				a := &item.Assets[i]
+				if data, ok := assets[a.Name]; ok {
+					a.Size = int64(len(data))
+					a.Digest = "sha256:" + sumUpgradeTest(data)
+				}
+			}
+			selected, err := validateUpgradeRelease(item, "arm64")
+			if err != nil {
+				t.Fatal(err)
+			}
+			client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
+				if data := assets[filepath.Base(req.URL.Path)]; data != nil {
+					return &http.Response{StatusCode: http.StatusOK, ContentLength: int64(len(data)), Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(data))}
+				}
+				t.Fatalf("unexpected asset request: %s", req.URL)
+				return nil
+			})}
+			var output bytes.Buffer
+			got, err := downloadUpgradeReleaseWithClient(client, selected, &output)
+			if tc.name == "both architectures" {
+				if err != nil || got != m || !bytes.Equal(output.Bytes(), arm64) {
+					t.Fatalf("ARM64 download failed: %#v, %v", got, err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "SHA256") {
+				t.Fatalf("incorrect ARM64 checksum accepted: %v", err)
+			}
+		})
+	}
+}
+
 func TestUpgradeRedirectsCannotLeavePinnedHosts(t *testing.T) {
-	start := upgradeDownloadBase + "v1.1.5-podman.6/" + upgradeBinaryAsset
+	start := upgradeDownloadBase + "v1.1.5-podman.6/" + upgradeAMD64TestAsset
 	for _, tc := range []struct {
 		origin, target string
 		wantOK         bool
@@ -274,33 +381,38 @@ func TestUpgradeRedirectsCannotLeavePinnedHosts(t *testing.T) {
 	}
 }
 
-func TestUpgradeELFRequiresStaticAMD64(t *testing.T) {
+func TestUpgradeELFRequiresStaticExecutableForTargetArchitecture(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
+		arch    string
 		machine elf.Machine
 		segment elf.ProgType
 		wantOK  bool
 	}{
-		{"amd64", elf.EM_X86_64, elf.PT_LOAD, true},
-		{"arm64", elf.EM_AARCH64, elf.PT_LOAD, false},
-		{"dynamic interpreter", elf.EM_X86_64, elf.PT_INTERP, false},
-		{"invalid entry", elf.EM_X86_64, elf.PT_PHDR, false},
+		{"amd64", "amd64", elf.EM_X86_64, elf.PT_LOAD, true},
+		{"arm64", "arm64", elf.EM_AARCH64, elf.PT_LOAD, true},
+		{"arm64 as amd64", "amd64", elf.EM_AARCH64, elf.PT_LOAD, false},
+		{"amd64 as arm64", "arm64", elf.EM_X86_64, elf.PT_LOAD, false},
+		{"dynamic interpreter amd64", "amd64", elf.EM_X86_64, elf.PT_INTERP, false},
+		{"dynamic interpreter arm64", "arm64", elf.EM_AARCH64, elf.PT_INTERP, false},
+		{"invalid entry", "amd64", elf.EM_X86_64, elf.PT_PHDR, false},
+		{"unsupported target", "riscv64", elf.EM_RISCV, elf.PT_LOAD, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "candidate")
 			if err := os.WriteFile(path, upgradeFixtureELF(tc.machine, tc.segment), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := verifyUpgradeELF(path); (err == nil) != tc.wantOK {
+			if err := verifyUpgradeELF(path, tc.arch); (err == nil) != tc.wantOK {
 				t.Fatalf("ELF verification: %v", err)
 			}
 		})
 	}
 }
 
-func fixtureUpgradeRelease(tag string) githubUpgradeRelease {
+func fixtureUpgradeRelease(tag string, additionalAssets ...string) githubUpgradeRelease {
 	fixture := githubUpgradeRelease{TagName: tag, Prerelease: strings.Contains(tag, "-podman.") || strings.Contains(tag, "-rc.")}
-	for _, name := range []string{upgradeBinaryAsset, upgradeSumsAsset, upgradeManifestAsset} {
+	for _, name := range append([]string{upgradeAMD64TestAsset, upgradeSumsAsset, upgradeManifestAsset}, additionalAssets...) {
 		fixture.Assets = append(fixture.Assets, githubUpgradeAsset{Name: name, URL: upgradeDownloadBase + tag + "/" + name, State: "uploaded", Size: 128})
 	}
 	return fixture

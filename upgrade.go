@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"debug/elf"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -83,7 +84,7 @@ func runningUpgradeVersion(binary string) (upgradeVersion, error) {
 	if stat.Size() <= 0 || stat.Size() > maxUpgradeBinarySize || stat.Mode().Perm()&0100 == 0 {
 		return upgradeVersion{}, errors.New("dun 二进制大小或权限无效")
 	}
-	if err := verifyUpgradeELF(binary); err != nil {
+	if err := verifyUpgradeELF(binary, runtime.GOARCH); err != nil {
 		return upgradeVersion{}, err
 	}
 	out, err := probeUpgradeBinary(binary, "version")
@@ -100,8 +101,8 @@ func runningUpgradeVersion(binary string) (upgradeVersion, error) {
 			return upgradeVersion{}, errors.New("无法核对原版 dun 的本地二进制")
 		}
 		sha, _, err := hashUpgradeFile(io.Discard, f, stat.Size(), maxUpgradeBinarySize)
-		if err != nil || sha != upstreamUpgradeHashes[installed.String()] {
-			return upgradeVersion{}, errors.New("原版 dun 二进制与上游官方 Linux amd64 发布校验值不符")
+		if err != nil || sha != upstreamUpgradeHashes[runtime.GOARCH][installed.String()] {
+			return upgradeVersion{}, fmt.Errorf("原版 dun 二进制与上游官方 Linux %s 发布校验值不符", runtime.GOARCH)
 		}
 	}
 	return installed, nil
@@ -453,8 +454,8 @@ func checkUpgradeHealth(public bool) error {
 }
 
 func prepareDunUpgrade() (func(), error) {
-	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {
-		return nil, errors.New("定制发布目前仅支持 Linux amd64")
+	if runtime.GOOS != "linux" || upgradeELFMachine(runtime.GOARCH) == elf.EM_NONE {
+		return nil, errors.New("定制发布目前仅支持 Linux amd64 和 arm64")
 	}
 	detectOS()
 	if !serviceManagerReady() {

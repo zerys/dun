@@ -11,8 +11,12 @@ import (
 func TestUpstreamVersionsAreLocalMigrationSources(t *testing.T) {
 	for _, raw := range []string{"1.1.5", "1.1.6"} {
 		v, err := parseUpgradeVersionOutput("dun " + raw)
-		if err != nil || !v.upstream || v.tag() != "v"+raw || !validUpgradeSHA256(upstreamUpgradeHashes[raw]) {
+		if err != nil || !v.upstream || v.tag() != "v"+raw {
 			t.Fatalf("upstream version %q: %v, %v", raw, v, err)
+		}
+		amd64, arm64 := upstreamUpgradeHashes["amd64"][raw], upstreamUpgradeHashes["arm64"][raw]
+		if !validUpgradeSHA256(amd64) || !validUpgradeSHA256(arm64) || amd64 == arm64 {
+			t.Fatalf("upstream %s must have distinct release checksums for both architectures", raw)
 		}
 		if fromBackup, err := parseUpgradeBackupVersion(v.tag()); err != nil || fromBackup != v {
 			t.Fatalf("backup tag %q: %v, %v", v.tag(), fromBackup, err)

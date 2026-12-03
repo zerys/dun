@@ -6,7 +6,14 @@ trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 repo=https://github.com/zerys/dun-helper
 MOCK_REAL_LN=$(command -v ln)
-export MOCK_REAL_LN
+MOCK_NATIVE_ARCH=$(uname -m)
+export MOCK_REAL_LN MOCK_NATIVE_ARCH
+case "$MOCK_NATIVE_ARCH" in
+    x86_64|amd64) native=amd64; other=arm64 ;;
+    aarch64|arm64) native=arm64; other=amd64 ;;
+    *) printf 'Unsupported test architecture: %s\n' "$MOCK_NATIVE_ARCH" >&2; exit 1 ;;
+esac
+asset=dun-linux-$native
 mkdir "$tmp/mock" "$tmp/assets"
 
 cat >"$tmp/mock/id" <<'EOF'
@@ -15,7 +22,7 @@ printf '%s\n' 0
 EOF
 cat >"$tmp/mock/uname" <<'EOF'
 #!/bin/sh
-if [ "$1" = -s ]; then printf '%s\n' Linux; else printf '%s\n' "${MOCK_ARCH:-x86_64}"; fi
+if [ "$1" = -s ]; then printf '%s\n' Linux; else printf '%s\n' "${MOCK_ARCH:-$MOCK_NATIVE_ARCH}"; fi
 EOF
 cat >"$tmp/mock/systemctl" <<'EOF'
 #!/bin/sh
@@ -93,10 +100,16 @@ func main() {
 	}
 }
 EOF
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$tmp/assets/dun-linux-amd64" "$tmp/fixture.go"
-"$tmp/assets/dun-linux-amd64" upgrade manifest >"$tmp/assets/DUN-COMPAT.json"
+for arch in amd64 arm64; do
+    CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -o "$tmp/assets/dun-linux-$arch" "$tmp/fixture.go"
+done
+"$tmp/assets/$asset" upgrade manifest >"$tmp/assets/DUN-COMPAT.json"
 cp install.sh "$tmp/assets/install.sh"
-(cd "$tmp/assets" && sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh >SHA256SUMS)
+
+save_checksums() {
+    (cd "$1" && sha256sum dun-linux-amd64 dun-linux-arm64 DUN-COMPAT.json install.sh >SHA256SUMS)
+}
+save_checksums "$tmp/assets"
 
 new_case() {
     testdir=$tmp/$1
@@ -153,8 +166,48 @@ reject '版本须使用'
 reject '版本须使用' v1.1.5-podman.8
 
 new_case wrong-arch
-export MOCK_ARCH=aarch64
-reject '目前只发布 Linux amd64' "$tag"
+export MOCK_ARCH=riscv64
+reject '目前只发布 Linux amd64 和 arm64' "$tag"
+
+new_case wrong-elf-machine
+cp -r "$tmp/assets" "$testdir/wrong-machine"
+export MOCK_ASSETS="$testdir/wrong-machine"
+cp "$MOCK_ASSETS/dun-linux-$other" "$MOCK_ASSETS/$asset"
+save_checksums "$MOCK_ASSETS"
+reject "候选二进制架构与 Linux $native 不符" "$tag"
+[ ! -e "$testdir/bin/dun" ]
+
+new_case missing-architecture-checksum
+cp -r "$tmp/assets" "$testdir/missing"
+export MOCK_ASSETS="$testdir/missing"
+awk -v selected="$asset" '$2 != selected' "$tmp/assets/SHA256SUMS" >"$MOCK_ASSETS/SHA256SUMS"
+reject "缺少 Linux $native 所需资产" "$tag"
+
+new_case duplicate-architecture-checksum
+cp -r "$tmp/assets" "$testdir/duplicate"
+export MOCK_ASSETS="$testdir/duplicate"
+awk -v other="dun-linux-$other" '$2 == other { print }' "$tmp/assets/SHA256SUMS" >>"$MOCK_ASSETS/SHA256SUMS"
+reject 'SHA256SUMS 文件格式无效' "$tag"
+
+new_case unexpected-checksum-name
+cp -r "$tmp/assets" "$testdir/unexpected"
+export MOCK_ASSETS="$testdir/unexpected"
+awk 'NR == 1 { print $1 "  ../unexpected" }' "$tmp/assets/SHA256SUMS" >>"$MOCK_ASSETS/SHA256SUMS"
+reject 'SHA256SUMS 文件格式无效' "$tag"
+
+new_case historical-amd64-only
+cp -r "$tmp/assets" "$testdir/historical"
+export MOCK_ASSETS="$testdir/historical"
+rm "$MOCK_ASSETS/dun-linux-arm64"
+(cd "$MOCK_ASSETS" && sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh >SHA256SUMS)
+export MOCK_ARCH=arm64
+reject '缺少 Linux arm64 所需资产' "$tag"
+if [ "$native" = amd64 ]; then
+    export MOCK_ARCH=amd64
+    sh "$testdir/install.sh" "$tag"
+    cmp "$testdir/bin/dun" "$MOCK_ASSETS/$asset"
+    [ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]
+fi
 
 new_case low-space
 export MOCK_AVAILABLE=24575
@@ -189,7 +242,7 @@ new_case incompatible-manifest
 cp -r "$tmp/assets" "$testdir/incompatible"
 export MOCK_ASSETS="$testdir/incompatible"
 printf '%s\n' '{}' >"$MOCK_ASSETS/DUN-COMPAT.json"
-(cd "$MOCK_ASSETS" && sha256sum dun-linux-amd64 DUN-COMPAT.json install.sh >SHA256SUMS)
+save_checksums "$MOCK_ASSETS"
 reject '兼容性清单与候选二进制不符' "$tag"
 [ ! -e "$testdir/bin/dun" ]
 
@@ -199,15 +252,19 @@ reject '无法原子安装' "$tag"
 [ "$(cat "$testdir/bin/dun")" = 'existing-dun' ]
 
 new_case success
+cp -r "$tmp/assets" "$testdir/native-only"
+export MOCK_ASSETS="$testdir/native-only"
+rm "$MOCK_ASSETS/dun-linux-$other"
+export MOCK_ARCH=$native
 sh "$testdir/install.sh" "$tag"
-cmp "$testdir/bin/dun" "$MOCK_ASSETS/dun-linux-amd64"
+cmp "$testdir/bin/dun" "$MOCK_ASSETS/$asset"
 [ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]
 
 new_case success-openrc
 rmdir "$testdir/systemd"
 export MOCK_OPENRC=1
 sh "$testdir/install.sh" "$tag"
-cmp "$testdir/bin/dun" "$MOCK_ASSETS/dun-linux-amd64"
+cmp "$testdir/bin/dun" "$MOCK_ASSETS/$asset"
 [ "$(cat "$MOCK_LAUNCHED")" = 'menu opened' ]
 
 new_case migrate-no-edition
