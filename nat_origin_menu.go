@@ -28,8 +28,8 @@ func newNATOriginMenuUI() *natOriginMenuUI {
 			return readNATOriginMenuStatus(st, defaultNATOriginLocalPaths())
 		},
 		checkSetup: func(st *State) error {
-			if initSys != "systemd" {
-				return errors.New("NAT 回源自动化需要已运行的 systemd")
+			if !serviceManagerReady() {
+				return errors.New("NAT 回源自动化需要运行中的 systemd 或 OpenRC")
 			}
 			if !hasNATOriginWS(st) {
 				return errors.New("未找到完整的 CF WS 配置，请先安装 CF WS")

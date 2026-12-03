@@ -382,3 +382,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main
 ```
 
 维护分支 `helper` 使用 GitHub Actions 构建和检查 Linux amd64 发行资产。`v1.1.6-helper.1-rc.1` 供候选版测试，`v1.1.6-helper.1` 供完成验收后的正式发布。
+
+## 后续开发
+
+Alpine 扩展了 OpenRC 下的 NAT 回源、原版迁移、升级和回滚。Debian 和 Alpine 均纳入 CI，Linux arm64 当前只做构建检查。发布资产仍以各版本说明为准。[Alpine 使用说明](docs/upgrade.md#alpine-openrc) · [上游同步](docs/upgrade.md#上游同步)

@@ -128,6 +128,8 @@ systemctl is-active dun.service dun-sb.service
 
 在 root shell 先运行只读检查，随后将示例 IP 改为实际观测到的对端。自动化使用 dun 已保存的 Cloudflare 凭据和 WS 配置。空的 `/etc/dun/nat-origin.env` 和现有标准 systemd drop-in 可以直接复用。已启用的手动配置应继续按原流程维护，或先安全停用再切换到自动管理。
 
+包含 OpenRC 适配的版本也可在 Alpine 上运行下列命令。自动化为 `/etc/conf.d/dun` 添加受管理的引导内容，从 `/etc/dun/nat-origin.env` 读取回源所需的环境变量。已有自定义服务脚本配置会触发检查失败，保留原文件。停用时恢复配置前的服务文件。下方手动部署示例使用 systemd。
+
 ```sh
 /usr/local/bin/dun nat-origin status
 /usr/local/bin/dun nat-origin setup --gateway 192.0.2.1

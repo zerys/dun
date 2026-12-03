@@ -102,3 +102,24 @@ dun upgrade rollback BACKUP-ID
 dun version
 systemctl is-active dun.service dun-sb.service
 ```
+
+## Alpine OpenRC
+
+`v1.1.6-helper.1-rc.1` 的原版迁移和自升级仅适用于 systemd。使用包含 OpenRC 适配的发行版后，Linux amd64 上的官方原版 `1.1.5` 和 `1.1.6` 也可执行 `install.sh --migrate TAG`，已安装增强版可用同一组 `dun upgrade` 命令。Alpine 默认 shell 可用 `curl -fsSLo install.sh URL` 下载目标版本的安装脚本，然后用 `sh install.sh` 执行。迁移时附加 `--migrate TAG`。
+
+OpenRC 使用 `dun` 和 `dun-sb` 服务。可用以下命令检查运行状态与开机自启。升级只重启 `dun`，备份沿用 `/etc/dun/upgrade-backups` 并包含现有的服务脚本和 `/etc/conf.d/` 中对应的服务配置。
+
+```sh
+rc-service dun status
+rc-service dun-sb status
+rc-update show default
+dun upgrade verify-data
+```
+
+用户管理、有效期、订阅和 HTTPS API 在两种服务管理器下使用相同命令。NAT 自动配置使用 `/etc/conf.d/dun` 读取受保护的回源环境文件，手写的 OpenRC 服务配置保留原样。[NAT 自动配置](podman-nat.md#自动配置)
+
+## 上游同步
+
+`Prepare an upstream release integration` 工作流每天检查 byJoey/dun 的正式 Release，也可在 `helper` 分支通过 Actions 手动运行。它只快进 `main`，并为尚未合入 `helper` 的上游版本创建或复用 `sync/upstream-vX.Y.Z` PR。发现冲突时需要维护者在 PR 分支解决。可合并候选会执行 Debian 和 Alpine 检查、Go 竞态及依赖漏洞检查，并将结果写入 PR 对应的提交状态。
+
+使用仓库的 Actions Token 自动创建 PR 需要在 **Settings → Actions → General → Workflow permissions** 启用 **Allow GitHub Actions to create and approve pull requests**。分支规则还需允许该工作流向 `main` 快进及创建 `sync/upstream-*` 分支。工作流只创建和更新检查结果，PR 合并和正式发布仍由维护者执行。

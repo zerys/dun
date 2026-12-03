@@ -4,8 +4,36 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
+
+func TestUpgradeBackupServicePaths(t *testing.T) {
+	previous := initSys
+	t.Cleanup(func() { initSys = previous })
+	initSys = "systemd"
+	systemd := systemUpgradeBackups()
+	if !slices.Equal(systemd.DropIns, []string{"/etc/systemd/system/dun.service.d", "/etc/systemd/system/dun-sb.service.d"}) {
+		t.Fatalf("systemd backup drop-ins changed: %v", systemd.DropIns)
+	}
+	initSys = "openrc"
+	openrc := systemUpgradeBackups()
+	if len(openrc.DropIns) != 0 {
+		t.Fatalf("OpenRC backup includes drop-ins: %v", openrc.DropIns)
+	}
+	for _, path := range []string{"/etc/systemd/system/dun.service", "/etc/systemd/system/dun-sb.service"} {
+		file := upgradeBackupSource{Path: path}
+		if !slices.Contains(systemd.Files, file) || slices.Contains(openrc.Files, file) {
+			t.Fatalf("unexpected systemd backup source %s", path)
+		}
+	}
+	for _, path := range []string{"/etc/init.d/dun", "/etc/init.d/dun-sb", "/etc/conf.d/dun", "/etc/conf.d/dun-sb"} {
+		file := upgradeBackupSource{Path: path}
+		if !slices.Contains(openrc.Files, file) || slices.Contains(systemd.Files, file) {
+			t.Fatalf("unexpected OpenRC backup source %s", path)
+		}
+	}
+}
 
 func TestUpgradeBackupRoundTripAndDataIsolation(t *testing.T) {
 	store, config, optional := testUpgradeBackupStore(t)

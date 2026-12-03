@@ -1,0 +1,79 @@
+name: Prepare an upstream release integration
+
+on:
+  schedule:
+    - cron: "27 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-release-sync
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'zerys/dun-helper' && github.ref == 'refs/heads/helper'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      candidate: ${{ steps.sync.outputs.candidate }}
+      pull_request: ${{ steps.sync.outputs.pull_request }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Mirror upstream and prepare a pull request
+        id: sync
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/workflows/sync-upstream.sh
+
+  test-candidate:
+    needs: prepare
+    if: needs.prepare.outputs.candidate != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      revision: ${{ needs.prepare.outputs.candidate }}
+
+  report-candidate:
+    needs: [prepare, test-candidate]
+    if: always() && needs.prepare.outputs.candidate != ''
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+      pull-requests: write
+    steps:
+      - name: Record the CI result on the integration commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.prepare.outputs.candidate }}
+          PR_NUMBER: ${{ needs.prepare.outputs.pull_request }}
+          CI_RESULT: ${{ needs.test-candidate.result }}
+        run: |
+          [[ "$CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
+          case "$CI_RESULT" in
+            success|failure) state=$CI_RESULT ;;
+            *) state=error ;;
+          esac
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$CANDIDATE" \
+            -f state="$state" -f context='upstream-sync / CI' \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          if [[ "$state" == failure ]]; then
+            [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+            marker="<!-- upstream-sync-ci:$CANDIDATE -->"
+            comments=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body')
+            if [[ "$comments" != *"$marker"* ]]; then
+              printf '%s\n\n%s\n' \
+                "@zerys, the integration checks failed for $CANDIDATE. [View the test run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)." \
+                "$marker" | gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file -
+            fi
+          fi

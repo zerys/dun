@@ -20,18 +20,23 @@ import (
 )
 
 type natOriginLocalPaths struct {
-	Dir, Environment, DropIn, Cert, Key, Backup string
+	Dir, Environment, DropIn, Cert, Key, Backup, Manager string
 }
 
 func defaultNATOriginLocalPaths() natOriginLocalPaths {
 	dir := filepath.Join(baseDir, "nat-origin")
+	hook, manager := "/etc/systemd/system/dun.service.d/90-nat-origin.conf", "systemd"
+	if initSys == "openrc" {
+		hook, manager = "/etc/conf.d/dun", "openrc"
+	}
 	return natOriginLocalPaths{
 		Dir:         dir,
 		Environment: filepath.Join(baseDir, "nat-origin.env"),
-		DropIn:      "/etc/systemd/system/dun.service.d/90-nat-origin.conf",
+		DropIn:      hook,
 		Cert:        filepath.Join(dir, "cert.pem"),
 		Key:         filepath.Join(dir, "key.pem"),
 		Backup:      filepath.Join(dir, "automation.json"),
+		Manager:     manager,
 	}
 }
 
@@ -210,7 +215,12 @@ func natOriginFileOwnedByCurrentUser(info os.FileInfo) bool {
 }
 
 func inspectNATOriginLocal(paths natOriginLocalPaths, snapshot *natOriginLocalSnapshot, host string) (*natOriginExisting, error) {
-	if err := validateNATOriginDropIn(paths, snapshot.DropIn); err != nil {
+	fields, err := parseNATOriginEnvironment(snapshot.Environment.Data)
+	if err != nil {
+		return nil, err
+	}
+	_, err = validateNATOriginDropIn(paths, snapshot.DropIn)
+	if err != nil && (paths.Manager != "openrc" || len(fields) != 0 || natOriginOpenRCMarker(snapshot.DropIn)) {
 		return nil, err
 	}
 	existing := &natOriginExisting{Cert: snapshot.Cert.Data, Key: snapshot.Key.Data}
@@ -223,10 +233,6 @@ func inspectNATOriginLocal(paths natOriginLocalPaths, snapshot *natOriginLocalSn
 		if err != nil {
 			return nil, err
 		}
-	}
-	fields, err := parseNATOriginEnvironment(snapshot.Environment.Data)
-	if err != nil {
-		return nil, err
 	}
 	if len(fields) == 0 {
 		if existing.TLS == nil {
@@ -294,9 +300,67 @@ func natOriginDropIn(paths natOriginLocalPaths) []byte {
 	return []byte("[Service]\nEnvironmentFile=" + paths.Environment + "\n")
 }
 
-func validateNATOriginDropIn(paths natOriginLocalPaths, file natOriginLocalFile) error {
+const natOriginOpenRCMarkerLine = "# Managed by dun nat-origin"
+
+func natOriginOpenRCMarker(file natOriginLocalFile) bool {
+	for line := range bytes.Lines(file.Data) {
+		if string(bytes.TrimSpace(line)) == natOriginOpenRCMarkerLine {
+			return true
+		}
+	}
+	return false
+}
+
+func natOriginOpenRCConfig(paths natOriginLocalPaths) []byte {
+	// conf.d files run in a shell. Read the environment file as data, and avoid
+	// shell tracing while handling its secret, including under rc-service --debug.
+	env := "'" + strings.ReplaceAll(paths.Environment, "'", "'\"'\"'") + "'"
+	return fmt.Appendf(nil, `%s
+if [ -r %s ]; then
+    case $- in
+        *x*) set +x; _dun_nat_trace=1 ;;
+        *) _dun_nat_trace=0 ;;
+    esac
+    while IFS= read -r _dun_nat_entry || [ -n "${_dun_nat_entry:-}" ]; do
+        case $_dun_nat_entry in
+            DUN_NAT_GATEWAY=*|DUN_ORIGIN_TOKEN=*|DUN_ORIGIN_TLS_CERT=*|DUN_ORIGIN_TLS_KEY=*)
+                export "$_dun_nat_entry" ;;
+        esac
+    done < %s
+    unset _dun_nat_entry
+    if [ "$_dun_nat_trace" = 1 ]; then
+        unset _dun_nat_trace
+        set -x
+    else
+        unset _dun_nat_trace
+    fi
+fi
+`, natOriginOpenRCMarkerLine, env, env)
+}
+
+func natOriginOpenRCComments(data []byte) bool {
+	for line := range bytes.Lines(data) {
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 && line[0] != '#' {
+			return false
+		}
+	}
+	return true
+}
+
+func validateNATOriginDropIn(paths natOriginLocalPaths, file natOriginLocalFile) (bool, error) {
 	if !file.Present {
-		return nil
+		return false, nil
+	}
+	if paths.Manager == "openrc" {
+		hook := natOriginOpenRCConfig(paths)
+		if bytes.HasSuffix(file.Data, hook) && natOriginOpenRCComments(file.Data[:len(file.Data)-len(hook)]) {
+			return true, nil
+		}
+		if natOriginOpenRCMarker(file) || !natOriginOpenRCComments(file.Data) {
+			return false, fmt.Errorf("%s 含有自定义 OpenRC 配置，自动化不会覆盖", paths.DropIn)
+		}
+		return false, nil
 	}
 	var lines []string
 	for _, line := range strings.Split(string(file.Data), "\n") {
@@ -306,9 +370,32 @@ func validateNATOriginDropIn(paths natOriginLocalPaths, file natOriginLocalFile)
 		}
 	}
 	if strings.Join(lines, "\n") != strings.TrimSpace(string(natOriginDropIn(paths))) {
-		return fmt.Errorf("%s 含有自定义 systemd 配置，自动化不会覆盖", paths.DropIn)
+		return false, fmt.Errorf("%s 含有自定义 systemd 配置，自动化不会覆盖", paths.DropIn)
 	}
-	return nil
+	return true, nil
+}
+
+func natOriginServiceConfigured(paths natOriginLocalPaths, file natOriginLocalFile) bool {
+	configured, _ := validateNATOriginDropIn(paths, file)
+	return configured
+}
+
+func natOriginInstalledDropIn(paths natOriginLocalPaths, previous natOriginLocalFile) natOriginLocalFile {
+	if natOriginServiceConfigured(paths, previous) {
+		return previous
+	}
+	if paths.Manager != "openrc" {
+		return natOriginLocalFile{Present: true, Mode: 0644, Data: natOriginDropIn(paths)}
+	}
+	data := bytes.Clone(previous.Data)
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, '\n')
+	}
+	mode := os.FileMode(0644)
+	if previous.Present {
+		mode = previous.Mode
+	}
+	return natOriginLocalFile{Present: true, Mode: mode, Data: append(data, natOriginOpenRCConfig(paths)...)}
 }
 
 func installNATOriginLocal(paths natOriginLocalPaths, gateway, token string, cert, key []byte) error {
@@ -323,7 +410,7 @@ func installNATOriginLocal(paths natOriginLocalPaths, gateway, token string, cer
 	if err != nil {
 		return err
 	}
-	if err := validateNATOriginDropIn(paths, before.DropIn); err != nil {
+	if _, err := validateNATOriginDropIn(paths, before.DropIn); err != nil {
 		return err
 	}
 	if _, err := parseNATOriginEnvironment(before.Environment.Data); err != nil {
@@ -332,7 +419,7 @@ func installNATOriginLocal(paths natOriginLocalPaths, gateway, token string, cer
 	if err := ensureNATOriginDirectory(paths.Dir); err != nil {
 		return err
 	}
-	if err := ensureNATOriginSystemdDirectory(filepath.Dir(paths.DropIn)); err != nil {
+	if err := ensureNATOriginServiceDirectory(filepath.Dir(paths.DropIn)); err != nil {
 		return err
 	}
 	environment := fmt.Appendf(nil, "DUN_NAT_GATEWAY=%s\nDUN_ORIGIN_TOKEN=%s\nDUN_ORIGIN_TLS_CERT=%s\nDUN_ORIGIN_TLS_KEY=%s\n", ip, token, paths.Cert, paths.Key)
@@ -352,13 +439,24 @@ func installNATOriginLocal(paths natOriginLocalPaths, gateway, token string, cer
 			}
 		}
 	}
-	if !before.DropIn.Present {
-		return writeNATOriginFile(paths.DropIn, natOriginDropIn(paths), 0644)
+	hook := natOriginInstalledDropIn(paths, before.DropIn)
+	if !natOriginLocalFilesEqual(hook, before.DropIn) {
+		return writeNATOriginFile(paths.DropIn, hook.Data, hook.Mode)
 	}
 	return nil
 }
 
 func restoreNATOriginLocal(paths natOriginLocalPaths, snapshot *natOriginLocalSnapshot) error {
+	if paths.Manager == "openrc" {
+		current, err := readNATOriginFile(paths.DropIn, false)
+		if err != nil {
+			return err
+		}
+		installed := natOriginInstalledDropIn(paths, snapshot.DropIn)
+		if !natOriginLocalFilesEqual(current, snapshot.DropIn) && !natOriginLocalFilesEqual(current, installed) {
+			return errors.New("OpenRC 配置在启用 NAT 回源后已被修改，自动恢复不会覆盖")
+		}
+	}
 	var restoreErr error
 	for _, entry := range []struct {
 		path string
@@ -374,6 +472,10 @@ func restoreNATOriginLocal(paths natOriginLocalPaths, snapshot *natOriginLocalSn
 		}
 	}
 	return restoreErr
+}
+
+func natOriginLocalFilesEqual(a, b natOriginLocalFile) bool {
+	return a.Present == b.Present && a.Mode == b.Mode && bytes.Equal(a.Data, b.Data)
 }
 
 func checkNATOriginDirectory(dir string, private bool) (bool, error) {
@@ -407,7 +509,7 @@ func ensureNATOriginDirectory(dir string) error {
 	return syncNATOriginDirectory(filepath.Dir(dir))
 }
 
-func ensureNATOriginSystemdDirectory(dir string) error {
+func ensureNATOriginServiceDirectory(dir string) error {
 	exists, err := checkNATOriginDirectory(dir, false)
 	if err != nil || exists {
 		return err

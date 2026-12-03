@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 type natOriginJournal struct {
 	Host          string
 	Zone          string
+	Manager       string `json:",omitempty"`
 	Local         *natOriginLocalSnapshot
 	Cloud         *natCFPlan
 	CertificateID string
@@ -29,6 +31,17 @@ type natOriginJournal struct {
 	HeaderTouched bool
 	Active        bool
 	Rotation      *natOriginLocalSnapshot `json:",omitempty"`
+}
+
+func (j *natOriginJournal) matchesManager(manager string) bool {
+	previous := j.Manager
+	if previous == "" {
+		previous = "systemd" // Journals before OpenRC support were always systemd.
+	}
+	if manager == "" {
+		manager = "systemd"
+	}
+	return previous == manager
 }
 
 func hasNATOriginWS(st *State) bool {
@@ -64,8 +77,8 @@ func natOriginCommand(args []string) error {
 		return errors.New("未知 NAT 回源命令，请运行 dun nat-origin help")
 	}
 	detectOS()
-	if initSys != "systemd" {
-		return errors.New("NAT 回源自动化需要已运行的 systemd")
+	if !serviceManagerReady() {
+		return errors.New("NAT 回源自动化需要运行中的 systemd 或 OpenRC")
 	}
 	unlock, err := lockNATOrigin()
 	if err != nil {
@@ -85,6 +98,9 @@ func natOriginCommand(args []string) error {
 	}
 	if j != nil && (j.Host != st.WS.Host || j.Zone != st.Zone.ID) {
 		return errors.New("当前 WS 主机或区域与 NAT 回源备份不匹配，请先恢复对应的 WS 配置")
+	}
+	if j != nil && !j.matchesManager(local.Manager) {
+		return errors.New("当前服务管理器与 NAT 回源备份不匹配，请先恢复原服务管理器")
 	}
 	if command == "disable" && j == nil {
 		fmt.Println("没有由此命令管理的 NAT 回源配置")
@@ -111,7 +127,7 @@ func natOriginCommand(args []string) error {
 		return err
 	}
 	if command == "status" {
-		fmt.Printf("dun.service %s，dun-sb.service %s\n", natServiceStatus(svcWeb), natServiceStatus(svcBox))
+		fmt.Printf("dun %s，dun-sb %s\n", natServiceStatus(svcWeb), natServiceStatus(svcBox))
 		if j == nil {
 			fmt.Println("自动配置未启用，正在检查当前 Token 的 Cloudflare 读取权限")
 			if existing != nil && existing.Token != "" {
@@ -141,7 +157,7 @@ func natOriginCommand(args []string) error {
 		return errors.New("检测到未完成的配置事务，请用 dun nat-origin disable 恢复，或用 rotate 恢复中断的密钥轮换")
 	}
 	if !svcActive(svcWeb) || !svcActive(svcBox) {
-		return errors.New("dun.service 和 dun-sb.service 必须都处于运行状态")
+		return errors.New("dun 和 dun-sb 服务必须都处于运行状态")
 	}
 	if err := checkNATOriginService(nil); err != nil {
 		return err
@@ -172,6 +188,9 @@ func natOriginCommand(args []string) error {
 }
 
 func setupNATOrigin(c *CF, st *State, local natOriginLocalPaths, path string, snapshot *natOriginLocalSnapshot, existing *natOriginExisting, gateway netip.Addr) (err error) {
+	if _, err := validateNATOriginDropIn(local, snapshot.DropIn); err != nil {
+		return err
+	}
 	fmt.Println("正在使用已保存的凭据检查 Cloudflare 区域、证书和规则")
 	cloud, err := natCFPreflight(c, st)
 	if err != nil {
@@ -180,7 +199,7 @@ func setupNATOrigin(c *CF, st *State, local natOriginLocalPaths, path string, sn
 	if cloud.HasActiveHeader() {
 		return errors.New("发现已有启用的回源认证头规则，请在确认其用途后先停用，再运行 setup")
 	}
-	j := &natOriginJournal{Host: st.WS.Host, Zone: st.Zone.ID, Local: snapshot, Cloud: cloud}
+	j := &natOriginJournal{Host: st.WS.Host, Zone: st.Zone.ID, Manager: local.Manager, Local: snapshot, Cloud: cloud}
 	if err := saveNATOriginJournal(path, j); err != nil {
 		return err
 	}
@@ -263,7 +282,7 @@ func setupNATOrigin(c *CF, st *State, local natOriginLocalPaths, path string, sn
 		return err
 	}
 	if !svcActive(svcWeb) || !svcActive(svcBox) {
-		return errors.New("切换后 dun.service 或 dun-sb.service 未保持运行")
+		return errors.New("切换后 dun 或 dun-sb 服务未保持运行")
 	}
 	j.Active = true
 	if err := saveNATOriginJournal(path, j); err != nil {
@@ -274,6 +293,9 @@ func setupNATOrigin(c *CF, st *State, local natOriginLocalPaths, path string, sn
 }
 
 func rollbackNATSetup(c *CF, local natOriginLocalPaths, path string, j *natOriginJournal) error {
+	if !j.matchesManager(local.Manager) {
+		return errors.New("当前服务管理器与 NAT 回源备份不匹配，未执行自动回滚")
+	}
 	if j.HeaderTouched {
 		if err := j.Cloud.DisableHeader(c); err != nil {
 			return err
@@ -434,25 +456,25 @@ func natOriginEnvironment(local natOriginLocalPaths, gateway netip.Addr, token s
 }
 
 func checkNATOriginService(expected map[string]string) error {
-	pid, err := runOut("systemctl", "show", "--property=MainPID", "--value", svcWeb+".service")
-	if n, parseErr := strconv.Atoi(pid); err != nil || parseErr != nil || n < 1 {
-		return errors.New("无法确认 dun.service 当前运行的进程")
+	pid, err := managedServicePID(svcWeb)
+	if err != nil || pid < 1 {
+		return errors.New("无法确认 dun 服务当前运行的进程")
 	}
-	procDir := filepath.Join("/proc", pid)
+	procDir := filepath.Join("/proc", strconv.Itoa(pid))
 	cli, err := os.Stat("/proc/self/exe")
 	if err != nil {
 		return errors.New("无法核对当前 dun 命令的二进制")
 	}
 	service, err := os.Stat(filepath.Join(procDir, "exe"))
 	if err != nil || !os.SameFile(cli, service) {
-		return errors.New("dun.service 未运行当前命令对应的二进制，请先启动已安装版本的 dun.service")
+		return errors.New("dun 服务未运行当前命令对应的二进制，请先启动已安装版本的服务")
 	}
 	if expected == nil {
 		return nil
 	}
 	variables, err := os.ReadFile(filepath.Join(procDir, "environ"))
 	if err != nil || !natOriginEnvironmentMatches(variables, expected) {
-		return errors.New("dun.service 未载入预期的四个 NAT 回源环境变量，请检查 systemd drop-in")
+		return errors.New("dun 服务未载入预期的四个 NAT 回源环境变量，请检查服务配置")
 	}
 	return nil
 }
@@ -479,11 +501,13 @@ func natServiceStatus(name string) string {
 }
 
 func restartNATOrigin() error {
-	if err := run("systemctl", "daemon-reload"); err != nil {
-		return errors.New("systemd 配置重新加载失败")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := reloadManagedServices(ctx); err != nil {
+		return errors.New("服务配置重新加载失败")
 	}
-	if err := svcDo("restart", svcWeb); err != nil {
-		return errors.New("重启 dun.service 失败，请检查服务日志")
+	if err := restartManagedService(ctx, svcWeb); err != nil {
+		return errors.New("重启 dun 服务失败，请检查服务日志")
 	}
 	for i := 0; i < 10; i++ {
 		if svcActive(svcWeb) {
@@ -491,7 +515,7 @@ func restartNATOrigin() error {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	return errors.New("重启后 dun.service 未进入运行状态")
+	return errors.New("重启后 dun 服务未进入运行状态")
 }
 
 func lockNATOrigin() (func(), error) {
@@ -515,7 +539,8 @@ func readNATOriginJournal(path string) (*natOriginJournal, error) {
 		return nil, err
 	}
 	var j natOriginJournal
-	if json.Unmarshal(file.Data, &j) != nil || j.Local == nil || j.Cloud == nil || j.Host == "" || j.Zone == "" {
+	if json.Unmarshal(file.Data, &j) != nil || j.Local == nil || j.Cloud == nil || j.Host == "" || j.Zone == "" ||
+		(j.Manager != "" && j.Manager != "systemd" && j.Manager != "openrc") {
 		return nil, errors.New("无法读取 NAT 回源备份")
 	}
 	return &j, nil

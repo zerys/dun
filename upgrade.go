@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -131,7 +130,7 @@ func inspectUpgradeBinary(binary string, want upgradeVersion) (upgradeManifest, 
 		return upgradeManifest{}, errors.New("二进制版本与目标发布标签不匹配")
 	}
 	if got.upstream {
-		if err := checkUpstreamMigrationFiles(upstreamMigrationFiles()); err != nil {
+		if err := checkCurrentUpstreamMigrationFiles(); err != nil {
 			return upgradeManifest{}, err
 		}
 		return currentUpgradeManifest(got.String()), nil
@@ -345,7 +344,7 @@ func readUpgradeData() (*State, *natOriginExisting, *natOriginJournal, error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	if j != nil && (!j.Active || j.Rotation != nil || st.WS == nil || st.Zone == nil || j.Host != st.WS.Host || j.Zone != st.Zone.ID) {
+	if j != nil && (!j.Active || j.Rotation != nil || st.WS == nil || st.Zone == nil || j.Host != st.WS.Host || j.Zone != st.Zone.ID || !j.matchesManager(local.Manager)) {
 		return nil, nil, nil, errors.New("NAT 回源事务尚待恢复或与当前配置不匹配")
 	}
 	if st.WS == nil {
@@ -365,8 +364,8 @@ func readUpgradeData() (*State, *natOriginExisting, *natOriginJournal, error) {
 		}
 		return st, nil, nil, nil
 	}
-	if !snapshot.DropIn.Present {
-		return nil, nil, nil, errors.New("缺少 NAT 回源 systemd 配置")
+	if !natOriginServiceConfigured(local, snapshot.DropIn) {
+		return nil, nil, nil, errors.New("缺少 NAT 回源服务配置")
 	}
 	return st, existing, j, nil
 }
@@ -374,30 +373,28 @@ func readUpgradeData() (*State, *natOriginExisting, *natOriginJournal, error) {
 func restartUpgradeService() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	_ = exec.CommandContext(ctx, "systemctl", "reset-failed", svcWeb+".service").Run()
-	if err := exec.CommandContext(ctx, "systemctl", "restart", svcWeb+".service").Run(); err != nil {
-		return errors.New("重启 dun.service 失败")
+	if err := restartManagedService(ctx, svcWeb); err != nil {
+		return errors.New("重启 dun 服务失败")
 	}
 	return nil
 }
 
 func checkUpgradeServiceIdentity() (string, error) {
 	if !svcActive(svcWeb) || !svcActive(svcBox) {
-		return "", errors.New("dun.service 或 dun-sb.service 未保持 active")
+		return "", errors.New("dun 或 dun-sb 服务未保持运行")
 	}
-	pid, err := runOut("systemctl", "show", "--property=MainPID", "--value", svcWeb+".service")
-	num, parseErr := strconv.Atoi(pid)
-	if err != nil || parseErr != nil || num < 1 {
-		return "", errors.New("无法确认 dun.service 运行进程")
+	pid, err := managedServicePID(svcWeb)
+	if err != nil || pid < 1 {
+		return "", errors.New("无法确认 dun 服务运行进程")
 	}
-	proc := filepath.Join("/proc", pid)
+	proc := filepath.Join("/proc", fmt.Sprint(pid))
 	installed, err := os.Stat(selfPath)
 	if err != nil {
 		return "", errors.New("无法读取已安装的 dun 二进制")
 	}
 	process, err := os.Stat(filepath.Join(proc, "exe"))
 	if err != nil || !os.SameFile(installed, process) {
-		return "", errors.New("dun.service 尚未加载已安装的二进制")
+		return "", errors.New("dun 服务尚未加载已安装的二进制")
 	}
 	return proc, nil
 }
@@ -460,8 +457,8 @@ func prepareDunUpgrade() (func(), error) {
 		return nil, errors.New("定制发布目前仅支持 Linux amd64")
 	}
 	detectOS()
-	if initSys != "systemd" {
-		return nil, errors.New("定制版自动升级需要已安装的 systemd 服务")
+	if !serviceManagerReady() {
+		return nil, errors.New("定制版自动升级需要 systemd 或 OpenRC 管理的 dun 服务")
 	}
 	return lockConfigFile(filepath.Join(baseDir, ".upgrade.lock"))
 }

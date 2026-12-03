@@ -5,6 +5,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 trap 'exit 1' HUP INT TERM
 repo=https://github.com/zerys/dun-helper
+MOCK_REAL_LN=$(command -v ln)
+export MOCK_REAL_LN
 mkdir "$tmp/mock" "$tmp/assets"
 
 cat >"$tmp/mock/id" <<'EOF'
@@ -58,7 +60,7 @@ if [ "${MOCK_RACE:-}" = 1 ]; then
     for destination in "$@"; do :; done
     printf '%s\n' 'existing-dun' >"$destination"
 fi
-exec /usr/bin/ln "$@"
+exec "$MOCK_REAL_LN" "$@"
 EOF
 chmod +x "$tmp/mock/"*
 
@@ -215,11 +217,20 @@ new_case migrate-wrong-edition
 migration_source 'dun 1.1.5-podman.8'
 reject '仅可迁移上游 dun 1.1.5 或 1.1.6' --migrate "$tag"
 
+new_case migrate-no-manager
+migration_source 'dun 1.1.5'
+rmdir "$testdir/systemd"
+reject '需要正在运行的 systemd 或 OpenRC' --migrate "$tag"
+
 new_case migrate-openrc
 migration_source 'dun 1.1.5'
 rmdir "$testdir/systemd"
 export MOCK_OPENRC=1
-reject '迁移需要正在运行的 systemd' --migrate "$tag"
+sh "$testdir/install.sh" --migrate "$tag"
+[ "$(cat "$MOCK_MIGRATED")" = 'candidate handled the migration' ]
+[ ! -e "$MOCK_LAUNCHED" ]
+[ "$("$testdir/bin/dun" version)" = 'dun 1.1.5' ]
+[ "$(cat "$testdir/config/sing-box.json")" = 'existing sing-box config' ]
 
 new_case migrate-bad-hash
 migration_source 'dun 1.1.6'

@@ -141,18 +141,17 @@ depend() { after net firewall; }
 }
 
 func servicesWritten() bool {
-	return exists("/etc/systemd/system/"+svcWeb+".service") || exists("/etc/init.d/"+svcWeb)
+	switch initSys {
+	case "systemd":
+		return exists("/etc/systemd/system/" + svcWeb + ".service")
+	case "openrc":
+		return exists("/etc/init.d/" + svcWeb)
+	}
+	return false
 }
 
 func svcDo(action, name string) error {
-	if initSys == "systemd" {
-		if action == "restart" || action == "start" {
-			// 连着改几次配置会撞上 systemd 的启动频率限制（10 秒 5 次），撞上了服务就一直停着
-			run("systemctl", "reset-failed", name)
-		}
-		return run("systemctl", action, name)
-	}
-	return run("rc-service", name, action)
+	return managedServiceAction(context.Background(), action, name)
 }
 
 func svcEnable(name string) {
@@ -173,10 +172,13 @@ func svcDisable(name string) {
 }
 
 func svcActive(name string) bool {
-	if initSys == "systemd" {
+	switch initSys {
+	case "systemd":
 		return run("systemctl", "is-active", "--quiet", name) == nil
+	case "openrc":
+		return run("rc-service", name, "status") == nil
 	}
-	return run("rc-service", name, "status") == nil
+	return false
 }
 
 func svcLog(n int, follow bool) {

@@ -65,16 +65,20 @@ type upgradeBackupFile struct {
 
 func systemUpgradeBackups() upgradeBackupStore {
 	nat := defaultNATOriginLocalPaths()
-	return upgradeBackupStore{
+	files, dropins := managedServiceBackupFiles()
+	store := upgradeBackupStore{
 		Dir: filepath.Join(baseDir, "upgrade-backups"), Binary: selfPath,
 		Files: []upgradeBackupSource{
 			{statePath, true}, {sbConf, true}, {userRegistryPath, false}, {userAPIDigestFile, false}, {userAPIHTTPSPath, false},
 			{cfPath, false}, {nat.Environment, false}, {nat.Backup, false}, {nat.Cert, false}, {nat.Key, false},
 			{certFile, false}, {keyFile, false}, {acmeKeyPath, false}, {customPath, false}, {linksPath, false},
-			{"/etc/systemd/system/dun.service", false}, {"/etc/systemd/system/dun-sb.service", false},
 		},
-		DropIns: []string{"/etc/systemd/system/dun.service.d", "/etc/systemd/system/dun-sb.service.d"},
+		DropIns: dropins,
 	}
+	for _, path := range files {
+		store.Files = append(store.Files, upgradeBackupSource{Path: path})
+	}
+	return store
 }
 
 func (store upgradeBackupStore) sources() ([]upgradeBackupSource, error) {
@@ -96,7 +100,7 @@ func (store upgradeBackupStore) sources() ([]upgradeBackupSource, error) {
 			return nil, closeErr
 		}
 		if len(names) > upgradeBackupFileCount {
-			return nil, errors.New("systemd drop-in 数量超过备份上限")
+			return nil, errors.New("服务补充配置文件数量超过备份上限")
 		}
 		for _, name := range names {
 			if strings.HasSuffix(name, ".conf") {

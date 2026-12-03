@@ -101,6 +101,35 @@ func TestMigrationRefusesEnhancedDataAndChangedConfig(t *testing.T) {
 	}
 }
 
+func TestMigrationPreservesOrdinaryOpenRCConfiguration(t *testing.T) {
+	dir := t.TempDir()
+	paths := natOriginLocalPaths{
+		Manager: "openrc", DropIn: filepath.Join(dir, "dun"), Environment: filepath.Join(dir, "nat-origin.env"),
+		Cert: filepath.Join(dir, "origin.crt"), Key: filepath.Join(dir, "origin.key"), Backup: filepath.Join(dir, "nat-origin-backup.json"),
+	}
+	if err := os.WriteFile(paths.DropIn, []byte("rc_need=net\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpstreamMigrationFilesWithNAT(nil, paths); err != nil {
+		t.Fatalf("ordinary OpenRC configuration blocked migration: %v", err)
+	}
+	if err := os.WriteFile(paths.DropIn, natOriginOpenRCConfig(paths), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpstreamMigrationFilesWithNAT(nil, paths); err == nil {
+		t.Fatal("allowed migration with an orphaned NAT hook")
+	}
+	if err := os.Remove(paths.DropIn); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(paths.DropIn+"-missing", paths.DropIn); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkUpstreamMigrationFilesWithNAT(nil, paths); err == nil {
+		t.Fatal("allowed migration with an unsafe OpenRC configuration path")
+	}
+}
+
 func TestMigrationBackupsAreNotOpenedByLegacyRollback(t *testing.T) {
 	bridge := mustUpgradeVersion(t, upgradeBridgeTag)
 	candidate := mustUpgradeVersion(t, "1.1.6-helper.1-rc.1")
