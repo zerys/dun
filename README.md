@@ -27,7 +27,7 @@ dun upgrade latest
 
 已有官方原版 `1.1.5` 或 `1.1.6` 的系统使用安装器的 `--migrate`，沿用现有节点和订阅。旧 Podman 版本先安装桥接版 `.8`。旧候选版 `v1.1.6-helper.1-rc.1` 的内置升级仅支持 systemd，运行它的 Alpine 使用引导升级。[原版迁移](docs/upgrade.md#从上游原版迁移) · [Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [Alpine 引导升级](docs/upgrade.md#alpine-openrc)
 
-`v1.1.6-helper.3-rc.1` 计划同时提供 Linux amd64 和 arm64 资产。安装器和自升级自动选择本机架构，命令和服务名沿用原有方式。候选版发布后，ARM64 使用明确的版本标签进行新装或原版迁移。ARM64 正式版通过实机验收并发布后，可使用 **Latest** 安装器或 `dun upgrade latest`。[双架构候选版试用与验收](docs/upgrade.md#双架构候选版试用与验收)
+`v1.1.6-helper.3-rc.1` 支持 Linux amd64 和 arm64。安装器和自升级自动选择本机架构，命令和服务名沿用原有方式。ARM64 使用明确的候选版标签进行新装或原版迁移。正式版通过实机验收并发布后，可使用 **Latest** 安装器或 `dun upgrade latest`。[双架构候选版试用与验收](docs/upgrade.md#双架构候选版试用与验收)
 
 [发行列表](https://github.com/zerys/dun-helper/releases) · [版本选择与回滚](docs/upgrade.md) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
@@ -370,7 +370,7 @@ Let's Encrypt 按公网 NS 委派查询验证记录。dun 遇到此错误时会�
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=dev" -o dun .
 ```
 
-维护分支 `helper` 使用 GitHub Actions 构建发行资产。正式版 `v1.1.6-helper.2` 只提供 Linux amd64 资产。`v1.1.6-helper.3-rc.1` 计划同时提供两个架构的二进制、共享的 `SHA256SUMS` 和 `DUN-COMPAT.json`，以及同一份 `install.sh`。
+维护分支 `helper` 使用 GitHub Actions 构建发行资产。正式版 `v1.1.6-helper.2` 提供 Linux amd64 资产。`v1.1.6-helper.3-rc.1` 同时提供两个架构的二进制，并共用 `SHA256SUMS`、`DUN-COMPAT.json` 和 `install.sh`。
 
 ## 维护与验证
 

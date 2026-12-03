@@ -1,6 +1,6 @@
 # dun-helper 升级、迁移与回滚
 
-正式版 `v1.1.6-helper.2` 的迁移、自升级和回滚适用于 Linux amd64 的 systemd 及 OpenRC。`v1.1.6-helper.3-rc.1` 计划同时支持 Linux amd64 和 arm64。旧候选版 `v1.1.6-helper.1-rc.1` 的内置迁移和自升级仅适用于 systemd。仓库由 `zerys/dun` 迁至 `zerys/dun-helper`，维护分支为 `helper`，部署继续使用 `dun` 和 `/etc/dun`。[双架构候选版](#双架构候选版试用与验收) · [Alpine 使用说明](#alpine-openrc) · [上游项目](https://github.com/byJoey/dun)
+正式版 `v1.1.6-helper.2` 的迁移、自升级和回滚适用于 Linux amd64 的 systemd 及 OpenRC。候选版 `v1.1.6-helper.3-rc.1` 将支持范围扩展至 Linux arm64。旧候选版 `v1.1.6-helper.1-rc.1` 的内置迁移和自升级仅适用于 systemd。仓库由 `zerys/dun` 迁至 `zerys/dun-helper`，维护分支为 `helper`，部署继续使用 `dun` 和 `/etc/dun`。[双架构候选版](#双架构候选版试用与验收) · [Alpine 使用说明](#alpine-openrc) · [上游项目](https://github.com/byJoey/dun)
 
 ## 从 Podman 版本迁移
 
@@ -91,7 +91,7 @@ dun upgrade list
 dun upgrade rollback BACKUP-ID && dun version
 ```
 
-正式发布待 amd64 升级回归及 ARM64 实机安装、迁移和回滚验收通过。
+正式版待现有 ARM64 VPS 的原版迁移、回滚及原客户端验收通过后发布。
 
 ## 候选版验收
 
