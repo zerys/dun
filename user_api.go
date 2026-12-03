@@ -194,8 +194,8 @@ func checkUserAPIOrigin(st *State) error {
 		return errors.New("暂无可用管理 API 接入，请配置独立 HTTPS 或检查既有 Cloudflare NAT HTTPS 回源，详见 dun api help")
 	}
 	detectOS()
-	if initSys != "systemd" {
-		return errors.New("管理 API 需要运行中的 systemd HTTPS 回源服务")
+	if !serviceManagerReady() {
+		return errors.New("管理 API 需要运行中的 systemd 或 OpenRC HTTPS 回源服务")
 	}
 	local := defaultNATOriginLocalPaths()
 	snapshot, err := captureNATOriginLocal(local)
@@ -206,11 +206,11 @@ func checkUserAPIOrigin(st *State) error {
 	if err != nil {
 		return err
 	}
-	if settings == nil || settings.Token == "" || !snapshot.DropIn.Present {
+	if settings == nil || settings.Token == "" || !natOriginServiceConfigured(local, snapshot.DropIn) {
 		return errors.New("管理 API 仅能通过已启用的 Cloudflare NAT HTTPS 回源访问")
 	}
 	if !svcActive(svcWeb) {
-		return errors.New("dun.service 尚未运行")
+		return errors.New("dun 服务尚未运行")
 	}
 	if err := checkNATOriginService(natOriginEnvironment(local, settings.Gateway, settings.Token)); err != nil {
 		return err

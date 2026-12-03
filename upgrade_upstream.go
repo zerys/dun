@@ -39,10 +39,22 @@ func parseUpgradeBackupVersion(tag string) (upgradeVersion, error) {
 	return parseUpgradeVersion(tag)
 }
 
-func upstreamMigrationFiles() []string {
-	nat := defaultNATOriginLocalPaths()
-	return []string{userRegistryPath, userTransactionPath, userExpiryStopPath, userAPIDigestFile, userAPIHTTPSPath,
-		nat.Environment, nat.DropIn, nat.Cert, nat.Key, nat.Backup}
+func checkCurrentUpstreamMigrationFiles() error {
+	return checkUpstreamMigrationFilesWithNAT([]string{userRegistryPath, userTransactionPath, userExpiryStopPath, userAPIDigestFile, userAPIHTTPSPath},
+		defaultNATOriginLocalPaths())
+}
+
+func checkUpstreamMigrationFilesWithNAT(files []string, nat natOriginLocalPaths) error {
+	files = append(files, nat.Environment, nat.Cert, nat.Key, nat.Backup)
+	if nat.Manager == "openrc" {
+		conf, err := readNATOriginFile(nat.DropIn, false)
+		if err != nil || natOriginOpenRCMarker(conf) {
+			return errors.New("无法确认 OpenRC 服务未配置 NAT 回源，已阻止按原版配置迁移或回退")
+		}
+	} else {
+		files = append(files, nat.DropIn)
+	}
+	return checkUpstreamMigrationFiles(files)
 }
 
 func checkUpstreamMigrationFiles(files []string) error {
@@ -91,7 +103,7 @@ func migrateUpstreamDun() error {
 	if err := u.backups.checkSpace(info.Size()); err != nil {
 		return err
 	}
-	if !confirm(fmt.Sprintf("保留现有配置，从原版 %s 迁移至 %s 并重启 dun.service？", current.tag(), target.tag()), false) {
+	if !confirm(fmt.Sprintf("保留现有配置，从原版 %s 迁移至 %s 并重启 dun 服务？", current.tag(), target.tag()), false) {
 		return nil
 	}
 	if err := u.backups.cleanStages(); err != nil {
@@ -102,7 +114,7 @@ func migrateUpstreamDun() error {
 		return err
 	}
 	defer unlockState()
-	if err := checkUpstreamMigrationFiles(upstreamMigrationFiles()); err != nil {
+	if err := checkCurrentUpstreamMigrationFiles(); err != nil {
 		return err
 	}
 	st, _, _, err := readUpgradeData()

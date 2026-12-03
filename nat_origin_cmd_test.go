@@ -26,6 +26,15 @@ func TestNATOriginEnvironmentMatches(t *testing.T) {
 	}
 }
 
+func TestNATOriginJournalServiceManager(t *testing.T) {
+	legacy := &natOriginJournal{}
+	openrc := &natOriginJournal{Manager: "openrc"}
+	if !legacy.matchesManager("systemd") || legacy.matchesManager("openrc") ||
+		!openrc.matchesManager("openrc") || openrc.matchesManager("systemd") {
+		t.Fatal("NAT journal must match its original service manager, with systemd as the legacy default")
+	}
+}
+
 func TestNATOriginRollbackDisablesHeaderBeforeSSL(t *testing.T) {
 	const zoneID = "11111111111111111111111111111111"
 	const sslID = "22222222222222222222222222222222"

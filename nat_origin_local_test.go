@@ -13,6 +13,7 @@ import (
 	"errors"
 	"math/big"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -200,6 +201,107 @@ func TestNATOriginLocalRollbackRemovesNewFiles(t *testing.T) {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("new file %s still present after rollback: %v", path, err)
 		}
+	}
+}
+
+func TestNATOriginOpenRCConfigurationAndRollback(t *testing.T) {
+	paths := natOriginTestPaths(t)
+	paths.Manager = "openrc"
+	paths.DropIn = filepath.Join(filepath.Dir(paths.Environment), "conf.d", "dun")
+	paths.Environment = filepath.Join(filepath.Dir(paths.Environment), "nat-origin's.env")
+	if err := os.Mkdir(filepath.Dir(paths.DropIn), 0755); err != nil {
+		t.Fatal(err)
+	}
+	priorConf := []byte("# Previous OpenRC comment without a newline")
+	if err := os.WriteFile(paths.DropIn, priorConf, 0640); err != nil {
+		t.Fatal(err)
+	}
+	before, err := captureNATOriginLocal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, key, _ := natOriginLocalTestCertificate(t, "ws.example.org", time.Now().Add(time.Hour))
+	for range 2 {
+		if err := installNATOriginLocal(paths, "::ffff:192.0.2.1", natTestToken, cert, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	installed, err := captureNATOriginLocal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !natOriginServiceConfigured(paths, installed.DropIn) || !bytes.HasPrefix(installed.DropIn.Data, priorConf) ||
+		bytes.Count(installed.DropIn.Data, []byte(natOriginOpenRCMarkerLine)) != 1 ||
+		bytes.Contains(installed.DropIn.Data, []byte(natTestToken)) || installed.DropIn.Mode != 0640 || installed.Environment.Mode != 0600 || installed.Key.Mode != 0600 {
+		t.Fatal("OpenRC setup did not preserve the file or protect the credentials")
+	}
+
+	// OpenRC sources the fragment in a shell. Check the inherited assignments
+	// and that the secret is not printed when shell debugging is enabled.
+	command := exec.Command("/bin/sh", "-xc", `. "$1"
+set +x
+exec /bin/sh -c 'printf "%s\n" "$DUN_NAT_GATEWAY" "$DUN_ORIGIN_TOKEN" "$DUN_ORIGIN_TLS_CERT" "$DUN_ORIGIN_TLS_KEY"'`, "test-openrc", paths.DropIn)
+	var trace bytes.Buffer
+	command.Stderr = &trace
+	got, err := command.Output()
+	if err != nil || string(got) != strings.Join([]string{"192.0.2.1", natTestToken, paths.Cert, paths.Key, ""}, "\n") {
+		t.Fatal("OpenRC startup did not export the expected parameters")
+	}
+	if bytes.Contains(trace.Bytes(), []byte(natTestToken)) {
+		t.Fatal("OpenRC startup tracing exposed the credential")
+	}
+	marker := filepath.Join(paths.Dir, "shell-command-executed")
+	if err := os.WriteFile(paths.Environment, []byte("DUN_ORIGIN_TOKEN=$(touch \""+marker+"\")\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("/bin/sh", "-c", `. "$1"`, "test-openrc", paths.DropIn).Run(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("OpenRC evaluated environment file data as shell commands")
+	}
+
+	if err := restoreNATOriginLocal(paths, before); err != nil {
+		t.Fatal(err)
+	}
+	current, err := captureNATOriginLocal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(current.DropIn.Data, priorConf) || current.DropIn.Mode != 0640 || current.Cert.Present || current.Key.Present || current.Environment.Present {
+		t.Fatal("OpenRC rollback did not restore the original state")
+	}
+}
+
+func TestNATOriginOpenRCPreservesCustomServiceConfiguration(t *testing.T) {
+	paths := natOriginTestPaths(t)
+	paths.Manager = "openrc"
+	if err := os.MkdirAll(filepath.Dir(paths.DropIn), 0755); err != nil {
+		t.Fatal(err)
+	}
+	before, err := captureNATOriginLocal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	custom := []byte("rc_ulimit='-n 1024'\n")
+	if err := os.WriteFile(paths.DropIn, custom, 0644); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := captureNATOriginLocal(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if existing, err := inspectNATOriginLocal(paths, snapshot, "ws.example.org"); err != nil || existing != nil || natOriginOpenRCMarker(snapshot.DropIn) {
+		t.Fatal("unrelated OpenRC configuration was mistaken for a NAT setup")
+	}
+	if err := installNATOriginLocal(paths, "192.0.2.1", natTestToken, []byte("cert"), []byte("key")); err == nil {
+		t.Fatal("setup accepted unrelated OpenRC configuration")
+	}
+	if err := restoreNATOriginLocal(paths, before); err == nil {
+		t.Fatal("rollback accepted replacing unrelated OpenRC configuration")
+	}
+	if data, err := os.ReadFile(paths.DropIn); err != nil || !bytes.Equal(data, custom) {
+		t.Fatal("unrelated OpenRC configuration was modified")
 	}
 }
 

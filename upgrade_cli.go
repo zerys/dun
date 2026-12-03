@@ -32,6 +32,7 @@ func upgradeCommand(args []string) error {
 		}
 	case "verify-data":
 		if len(args) == 1 {
+			detectOS()
 			if _, _, _, err := readUpgradeData(); err != nil {
 				return err
 			}
@@ -95,10 +96,9 @@ func upgradeMenu() bool {
 }
 
 func runUpgradeAction(action, value string) (bool, error) {
-	u := systemDunUpdater()
 	switch action {
 	case "check":
-		current, err := u.current()
+		current, err := runningUpgradeVersion(selfPath)
 		if err != nil {
 			return false, err
 		}
@@ -113,7 +113,7 @@ func runUpgradeAction(action, value string) (bool, error) {
 		info("已安装 %s，可用版本 %s", current.tag(), release.Version.tag())
 		return false, nil
 	case "list":
-		items, err := u.backups.list()
+		items, err := systemUpgradeBackups().list()
 		if err != nil {
 			return false, err
 		}
@@ -130,6 +130,7 @@ func runUpgradeAction(action, value string) (bool, error) {
 		return false, err
 	}
 	defer unlock()
+	u := systemDunUpdater()
 	if err := u.backups.cleanStages(); err != nil {
 		return false, err
 	}
@@ -169,7 +170,7 @@ func runUpgradeAction(action, value string) (bool, error) {
 	if err := u.backups.checkSpace(release.BinarySize); err != nil {
 		return false, err
 	}
-	if !confirm(fmt.Sprintf("从 %s 升级到 %s 并重启 dun.service？", current.tag(), release.Version.tag()), false) {
+	if !confirm(fmt.Sprintf("从 %s 升级到 %s 并重启 dun 服务？", current.tag(), release.Version.tag()), false) {
 		return false, nil
 	}
 	file, err := u.backups.newStage()
@@ -243,7 +244,7 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 			return false, err
 		}
 	}
-	if !confirm(fmt.Sprintf("用本地备份 %s 回滚到 %s 并重启 dun.service？", chosen.ID, chosen.Tag), false) {
+	if !confirm(fmt.Sprintf("用本地备份 %s 回滚到 %s 并重启 dun 服务？", chosen.ID, chosen.Tag), false) {
 		return false, nil
 	}
 	unlockState, err := lockUpgradeState()
@@ -268,7 +269,7 @@ func runDunRollback(u dunUpdater, id string) (bool, error) {
 		return true, nil
 	}
 	if target.upstream {
-		if err := checkUpstreamMigrationFiles(upstreamMigrationFiles()); err != nil {
+		if err := checkCurrentUpstreamMigrationFiles(); err != nil {
 			return false, err
 		}
 		if err := u.backups.verifyDataUnchanged(chosen); err != nil {

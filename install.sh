@@ -24,7 +24,7 @@ usage() {
     printf '%s\n' '用法：sh install.sh [vX.Y.Z-helper.N[-rc.N]]' \
         '      sh install.sh --migrate [vX.Y.Z-helper.N[-rc.N]]' \
         '省略版本时只使用 zerys/dun-helper 最新正式发布。' \
-        '--migrate 仅迁移 systemd 上的上游 dun 1.1.5 或 1.1.6。已使用定制版时请运行 dun upgrade。'
+        '--migrate 迁移 systemd 或 OpenRC 上的上游 dun 1.1.5 或 1.1.6。已使用定制版时请运行 dun upgrade。'
 }
 
 migrate=no
@@ -53,7 +53,7 @@ if [ -d "$systemcheck" ] && command -v systemctl >/dev/null 2>&1; then
 elif command -v rc-service >/dev/null 2>&1 && command -v rc-status >/dev/null 2>&1 && rc-status --runlevel >/dev/null 2>&1; then
     manager=openrc
 else
-    fail '首次安装需要正在运行的 systemd 或 OpenRC'
+    fail '需要正在运行的 systemd 或 OpenRC'
 fi
 
 existing() {
@@ -90,7 +90,6 @@ for dir in "${bindir%/*}" "$bindir"; do
 done
 
 ensure_migration_source() {
-    [ "$manager" = systemd ] || fail '迁移需要正在运行的 systemd'
     [ -f "$target" ] && [ ! -L "$target" ] && [ -x "$target" ] || fail '找不到可迁移的现有 dun 二进制'
     [ -d "$configdir" ] && [ ! -L "$configdir" ] || fail '找不到可迁移的 dun 配置目录'
     for config in state.json sing-box.json; do

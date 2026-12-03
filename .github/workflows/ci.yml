@@ -1,0 +1,126 @@
+name: dun-helper CI
+
+on:
+  push:
+    branches: [helper]
+  pull_request:
+    branches: [main, helper]
+  workflow_call:
+    inputs:
+      revision:
+        description: Exact integration commit to test
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.distro }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: Debian
+            image: bookworm
+          - distro: Alpine
+            image: alpine
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        id: go
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Run tests in distribution container
+        shell: bash
+        env:
+          GO_VERSION: ${{ steps.go.outputs.go-version }}
+          DISTRO_IMAGE: ${{ matrix.image }}
+        run: |
+          docker run --rm --volume "$GITHUB_WORKSPACE:/src:ro" --workdir /src \
+            --env CGO_ENABLED=0 --env GOFLAGS=-buildvcs=false \
+            "golang:$GO_VERSION-$DISTRO_IMAGE" sh -euc '
+              if [ -f /etc/alpine-release ]; then
+                apk add --no-cache git jq bash
+              else
+                apt-get update
+                apt-get install -y --no-install-recommends jq
+              fi
+              go test ./...
+              go vet ./...
+              sh -n install.sh
+              sh tests/install-test.sh
+              bash tests/sync-upstream-test.sh
+            '
+
+  race-and-security:
+    name: Race detector and dependency security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -race ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+      - name: Verify experimental ARM64 build
+        shell: bash
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -o "$RUNNER_TEMP/dun-linux-arm64" .
+          LC_ALL=C file "$RUNNER_TEMP/dun-linux-arm64" | grep -E 'ELF 64-bit.*ARM aarch64.*statically linked'
+
+  openrc:
+    name: OpenRC integration
+    if: >-
+      github.repository == 'zerys/dun-helper' &&
+      (inputs.revision != '' || (github.event_name == 'push' &&
+      (github.ref == 'refs/heads/helper' || startsWith(github.ref, 'refs/tags/v'))))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Build integration fixtures and verify downloads
+        shell: bash
+        run: |
+          fixtures="$RUNNER_TEMP/openrc-fixtures"
+          mkdir -p "$fixtures"
+          CGO_ENABLED=0 go test -c -o "$fixtures/dun.test" .
+          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.2-rc.1' -o "$fixtures/candidate-dun" .
+          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.2-rc.2' -o "$fixtures/successor-dun" .
+          cd "$fixtures"
+          curl --fail --location --silent --show-error --retry 3 --max-time 120 \
+            -o original-dun https://github.com/byJoey/dun/releases/download/v1.1.6/dun-linux-amd64
+          curl --fail --location --silent --show-error --retry 3 --max-time 120 \
+            -o sing-box.tar.gz https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64-musl.tar.gz
+          sha256sum --strict --check <<'EOF'
+          9edabbba7587743a88799952bb069f35ceaa5f03bf02e6af552e7c3801716898  original-dun
+          eeefe94753321ecf679d5f12e5e7c287889304be50a7185b975a55a6e900fc39  sing-box.tar.gz
+          EOF
+          tar -xOzf sing-box.tar.gz sing-box-1.14.7-linux-amd64-musl/sing-box > sing-box
+          chmod +x original-dun sing-box
+          cp "$GITHUB_WORKSPACE/tests/openrc-integration.sh" .
+      - name: Exercise install, migration, service restart and rollback
+        shell: bash
+        run: |
+          docker build --tag dun-openrc-test - <<'EOF'
+          FROM alpine:3.23
+          RUN apk add --no-cache openrc openssl curl ca-certificates
+          EOF
+          docker run --rm --init --privileged --network none --env DUN_TEST_ISOLATED=1 \
+            --volume "$RUNNER_TEMP/openrc-fixtures:/test:ro" dun-openrc-test \
+            sh /test/openrc-integration.sh /test/dun.test /test/original-dun /test/candidate-dun /test/sing-box /test/successor-dun

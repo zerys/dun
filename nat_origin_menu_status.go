@@ -55,6 +55,9 @@ func readNATOriginMenuStatusWithInspector(st *State, paths natOriginLocalPaths, 
 	if journal != nil && (journal.Host != status.Host || journal.Zone != st.Zone.ID) {
 		return abnormal("当前 WS 主机或区域与 NAT 回源备份不匹配")
 	}
+	if journal != nil && !journal.matchesManager(paths.Manager) {
+		return abnormal("当前服务管理器与 NAT 回源备份不匹配")
+	}
 
 	existing, err := inspect(paths, snapshot, status.Host)
 	if err != nil {
@@ -72,7 +75,10 @@ func readNATOriginMenuStatusWithInspector(st *State, paths natOriginLocalPaths, 
 		}
 		return status
 	}
-	if !snapshot.DropIn.Present {
+	if !natOriginServiceConfigured(paths, snapshot.DropIn) {
+		if paths.Manager == "openrc" {
+			return abnormal("缺少 NAT 回源的 OpenRC 配置")
+		}
 		return abnormal("缺少 NAT 回源的 systemd 配置")
 	}
 	status.Label, status.Gateway = natOriginMenuEnabled, existing.Gateway
