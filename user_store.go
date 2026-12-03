@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -41,6 +40,7 @@ type persistedUsers struct {
 }
 
 const (
+	dunConfigLockPath   = baseDir + "/.config.lock"
 	userRegistryPath    = baseDir + "/users.json"
 	userTransactionPath = baseDir + "/users-transaction.json"
 	userExpiryStopPath  = baseDir + "/users-expiry-stop"
@@ -72,7 +72,7 @@ func systemUserStore() userStore {
 }
 
 func lockDunConfig() (func(), error) {
-	return lockConfigFile(filepath.Join(baseDir, ".config.lock"))
+	return lockConfigFile(dunConfigLockPath)
 }
 
 func lockConfigFile(path string) (func(), error) {
@@ -115,30 +115,6 @@ func userRegistryFromDisk() (*UserRegistry, error) {
 		return nil, err
 	}
 	return &data.UserRegistry, nil
-}
-
-func loadUserSubscription(token string) (*State, *ManagedUser, error) {
-	unlock, err := lockDunConfig()
-	if err != nil {
-		return nil, nil, err
-	}
-	defer unlock()
-	store := systemUserStore()
-	if err := store.checkJournal(); err != nil {
-		return nil, nil, err
-	}
-	data, err := store.readUsers()
-	if err != nil {
-		return nil, nil, err
-	}
-	for i := range data.Users {
-		user := &data.Users[i]
-		if subtle.ConstantTimeCompare([]byte(user.SubscriptionToken), []byte(token)) == 1 && user.active(time.Now()) {
-			st, err := store.loadState()
-			return st, user, err
-		}
-	}
-	return nil, nil, errUserNotFound
 }
 
 func runUserRequest(req UserRequest) (UserResponse, error) {
@@ -325,7 +301,8 @@ func (s userStore) commit(st *State, data *persistedUsers, now time.Time) (err e
 	}
 	defer func() {
 		if err != nil {
-			err = errors.Join(err, s.recover(st))
+			_, recoveryErr := s.recover(st)
+			err = errors.Join(err, recoveryErr)
 		}
 	}()
 	if err := writeNATOriginFile(s.config, gen, 0600); err != nil {
@@ -353,23 +330,23 @@ func (s userStore) check(gen []byte) error {
 	return s.validate(f.Name())
 }
 
-func (s userStore) recover(st *State) error {
+func (s userStore) recover(st *State) (bool, error) {
 	file, err := readNATOriginFile(s.journal, true)
 	if err != nil {
-		return errors.New("无法读取用户事务备份")
+		return false, errors.New("无法读取用户事务备份")
 	}
 	if !file.Present {
-		return nil
+		return false, nil
 	}
 	var tx userTransaction
 	if json.Unmarshal(file.Data, &tx) != nil {
-		return errors.New("用户事务备份无效")
+		return false, errors.New("用户事务备份无效")
 	}
 	// Recompute the old account set at recovery time, so an account that expired
 	// during the transaction cannot be reintroduced by its previous config.
 	var data persistedUsers
 	if tx.Registry.Present && (json.Unmarshal(tx.Registry.Data, &data) != nil || data.UserRegistry.validate() != nil) {
-		return errors.New("用户事务中的旧用户配置无效")
+		return false, errors.New("用户事务中的旧用户配置无效")
 	}
 	currentConfig, n, err := marshalSBConfig(st, &data.UserRegistry, time.Now().UTC())
 	if err == nil && n > 0 {
@@ -388,11 +365,11 @@ func (s userStore) recover(st *State) error {
 	if err != nil {
 		stopErr := s.stop()
 		if stopErr != nil || s.active() {
-			return errors.New("回滚未完成且无法确认 sing-box 已停止，备份仍保留")
+			return false, errors.New("回滚未完成且无法确认 sing-box 已停止，备份仍保留")
 		}
-		return errors.New("回滚未完成，已停止 sing-box 防止旧凭据生效，备份仍保留")
+		return false, errors.New("回滚未完成，已停止 sing-box 防止旧凭据生效，备份仍保留")
 	}
-	return removeNATOriginFile(s.journal)
+	return n > 0, removeNATOriginFile(s.journal)
 }
 
 func restoreUserFile(path string, file natOriginLocalFile) error {

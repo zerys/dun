@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -23,6 +25,10 @@ const (
 	userAPIHTTPSPath            = baseDir + "/user-api-https.json"
 	userAPIHTTPSMarker          = "X-Dun-Management-Transport"
 	userAPIHTTPSConnectionLimit = 16
+	userAPIHTTPSUpgradeGrace    = time.Minute
+	// SIGWINCH has no terminating default action, including before serve
+	// registers for it or when an older service is still running.
+	userAPIHTTPSReload = syscall.SIGWINCH
 )
 
 type userAPIHTTPSConfig struct {
@@ -224,10 +230,10 @@ func (cfg *userAPIHTTPSConfig) handler(api *userAPIHandler) http.Handler {
 	})
 }
 
-func (cfg *userAPIHTTPSConfig) serve(api *userAPIHandler) error {
+func (cfg *userAPIHTTPSConfig) listen(api *userAPIHandler) (*http.Server, net.Listener, error) {
 	server, err := cfg.server(api)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	addr, _ := netip.ParseAddrPort(cfg.Listen)
 	network := "tcp4"
@@ -236,12 +242,102 @@ func (cfg *userAPIHTTPSConfig) serve(api *userAPIHandler) error {
 	}
 	listener, err := net.Listen(network, cfg.Listen)
 	if err != nil {
-		return errors.New("无法绑定独立 HTTPS API 的 TCP 地址，请检查端口占用和监听地址")
+		return nil, nil, errors.New("无法绑定独立 HTTPS API 的 TCP 地址，请检查端口占用和监听地址")
 	}
-	return server.ServeTLS(limitUserAPIHTTPSListener(listener, userAPIHTTPSConnectionLimit), "", "")
+	return server, limitUserAPIHTTPSListener(listener, userAPIHTTPSConnectionLimit), nil
+}
+
+type userAPIHTTPSService struct {
+	config       *userAPIHTTPSConfig
+	api          *userAPIHandler
+	server       *http.Server
+	done         <-chan error
+	upgradeProbe time.Time
+}
+
+func (s *userAPIHTTPSService) reconcile() {
+	enabled, err := userAPICredentialStatus()
+	if err != nil {
+		log.Printf("独立管理 API HTTPS 未启用：%v", err)
+	}
+	if err := s.setEnabled(err == nil && (enabled || !s.upgradeProbe.IsZero())); err != nil {
+		log.Printf("独立管理 API HTTPS 未启动：%v", err)
+	}
+}
+
+// Published updaters probe a configured HTTPS listener even when its API is
+// disabled. The activation journal exists before the verified binary starts.
+func userAPIHTTPSUpgradeDeadline(u dunUpdater, release string) time.Time {
+	info, err := os.Lstat(u.pendingPath())
+	if err != nil || info.Size() > 4096 {
+		return time.Time{}
+	}
+	now := time.Now()
+	left := info.ModTime().Add(userAPIHTTPSUpgradeGrace).Sub(now)
+	if left <= 0 || left > userAPIHTTPSUpgradeGrace {
+		return time.Time{}
+	}
+	pending, err := u.pending()
+	if err != nil || pending == nil || pending.Target != "v"+release {
+		return time.Time{}
+	}
+	return now.Add(left)
+}
+
+// The serve loop owns this state. Stopping waits until the listener and its
+// serving goroutine are gone, so a later enable can bind the same port.
+func (s *userAPIHTTPSService) setEnabled(enabled bool) error {
+	if enabled == (s.server != nil) {
+		return nil
+	}
+	if !enabled {
+		_ = s.server.Close()
+		<-s.done
+		s.server, s.done = nil, nil
+		return nil
+	}
+	server, listener, err := s.config.listen(s.api)
+	if err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	s.server, s.done = server, done
+	go func() {
+		err := server.ServeTLS(listener, "", "")
+		_ = listener.Close()
+		done <- err
+	}()
+	return nil
+}
+
+func signalUserAPIHTTPSService() error {
+	const failure = "无法通知当前 dun 服务调整独立 HTTPS 监听，请检查服务状态"
+	pid, err := managedServicePID(svcWeb)
+	if err != nil {
+		return errors.New(failure)
+	}
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return errors.New(failure)
+	}
+	defer process.Release()
+	running, err := os.Stat(filepath.Join("/proc", strconv.Itoa(pid), "exe"))
+	installed, installErr := os.Stat(selfPath)
+	if err != nil || installErr != nil || !os.SameFile(running, installed) || process.Signal(userAPIHTTPSReload) != nil {
+		return errors.New(failure)
+	}
+	return nil
 }
 
 func (cfg *userAPIHTTPSConfig) verify() error {
+	return cfg.probe(false)
+}
+
+func (cfg *userAPIHTTPSConfig) awaitStart() error {
+	return cfg.probe(true)
+}
+
+func (cfg *userAPIHTTPSConfig) probe(waitForListener bool) error {
 	pair, roots, err := cfg.certificate()
 	if err != nil {
 		return err
@@ -262,14 +358,34 @@ func (cfg *userAPIHTTPSConfig) verify() error {
 		DisableKeepAlives: true,
 		TLSClientConfig:   &tls.Config{ServerName: cfg.Host, RootCAs: roots, MinVersion: tls.VersionTLS12},
 	}
-	client := &http.Client{Transport: transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Post(cfg.url()+userAPIPath, "application/json", http.NoBody)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, cfg.url()+userAPIPath, http.NoBody)
 	if err != nil {
-		return errors.New("独立 HTTPS API 本地握手失败，请检查 dun 服务、监听地址和证书")
+		return errors.New("独立 HTTPS API 配置的地址无效")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	var resp *http.Response
+	for {
+		resp, err = client.Do(req)
+		if err == nil {
+			break
+		}
+		if !waitForListener {
+			return errors.New("独立 HTTPS API 本地握手失败，请检查 dun 服务、监听地址和证书")
+		}
+		select {
+		case <-time.After(100 * time.Millisecond):
+		case <-ctx.Done():
+			return errors.New("独立 HTTPS API 本地握手失败，请检查 dun 服务、监听地址和证书")
+		}
 	}
 	resp.Body.Close()
+	// An authenticated workload can occupy both API slots. A 429 from the
+	// verified standalone route still confirms the listener is available.
 	if resp.TLS == nil || len(resp.TLS.PeerCertificates) == 0 || !bytes.Equal(resp.TLS.PeerCertificates[0].Raw, pair.Certificate[0]) ||
-		resp.Header.Get(userAPIHTTPSMarker) != "standalone" || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusNotFound) {
+		resp.Header.Get(userAPIHTTPSMarker) != "standalone" || (resp.StatusCode != http.StatusUnauthorized && resp.StatusCode != http.StatusTooManyRequests) {
 		return errors.New("独立 HTTPS API 本地验证失败，请确认监听器已加载当前配置并保护管理路由")
 	}
 	return nil

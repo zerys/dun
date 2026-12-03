@@ -1,0 +1,19 @@
+commit 1e0313171f9ee7931269427224835343ffdee0c7
+go version go1.26.0 linux/amd64
+method: taskset -c 7 env GOMAXPROCS=1 go test -run ^$ -bench ^BenchmarkNATOriginWebSocketHeap -benchtime=3x -count=5 .
+goos: linux
+goarch: amd64
+pkg: github.com/zerys/dun-helper
+cpu: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+BenchmarkNATOriginWebSocketHeap/CF_HTTP         	       3	  52127499 ns/op	     80086 live-B/conn
+BenchmarkNATOriginWebSocketHeap/CF_HTTP         	       3	  32949833 ns/op	     70294 live-B/conn
+BenchmarkNATOriginWebSocketHeap/CF_HTTP         	       3	  34894966 ns/op	     74953 live-B/conn
+BenchmarkNATOriginWebSocketHeap/CF_HTTP         	       3	  32395233 ns/op	     71159 live-B/conn
+BenchmarkNATOriginWebSocketHeap/CF_HTTP         	       3	  32985100 ns/op	     78504 live-B/conn
+BenchmarkNATOriginWebSocketHeap/NAT_HTTPS       	       3	  91446303 ns/op	     80165 live-B/conn
+BenchmarkNATOriginWebSocketHeap/NAT_HTTPS       	       3	  89752309 ns/op	     77461 live-B/conn
+BenchmarkNATOriginWebSocketHeap/NAT_HTTPS       	       3	  89926075 ns/op	     77460 live-B/conn
+BenchmarkNATOriginWebSocketHeap/NAT_HTTPS       	       3	 101843477 ns/op	     81029 live-B/conn
+BenchmarkNATOriginWebSocketHeap/NAT_HTTPS       	       3	  96311276 ns/op	     77116 live-B/conn
+PASS
+ok  	github.com/zerys/dun-helper	2.027s

@@ -223,13 +223,17 @@ func parseAddr(line string) (CFAddr, bool) {
 }
 
 func cfAddrs(st *State) []CFAddr {
+	if st.CFIP.NoWetest && st.CFIP.NoDomains {
+		return customAddrs()
+	}
+	c := loadWetest()
 	var res []CFAddr
 	if !st.CFIP.NoWetest {
-		res = append(res, loadWetest().Items...)
+		res = append(res, c.Items...)
 	}
 	if !st.CFIP.NoDomains {
 		ds := builtinDomains
-		if c := loadWetest(); c.Checked {
+		if c.Checked {
 			ds = c.Domains
 		}
 		for _, d := range ds {

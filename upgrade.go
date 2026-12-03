@@ -421,8 +421,14 @@ func checkUpgradeHealth(public bool) error {
 		return err
 	}
 	if direct != nil {
-		if err := direct.verify(); err != nil {
-			return fmt.Errorf("独立管理 API HTTPS 检查失败：%w", err)
+		apiEnabled, err := userAPICredentialStatus()
+		if err != nil {
+			return err
+		}
+		if apiEnabled {
+			if err := direct.verify(); err != nil {
+				return fmt.Errorf("独立管理 API HTTPS 检查失败：%w", err)
+			}
 		}
 	}
 	if nat == nil {

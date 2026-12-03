@@ -1,0 +1,7 @@
+=== RUN   TestPerfUserResources
+    perf_users_test.go:396: warm goroutines=2 fd=8 retained_heap=381504 B
+    perf_users_test.go:396: after 2,000 cycles goroutines=2 fd=8 retained_heap=383360 B
+    perf_users_test.go:396: after 4,000 cycles goroutines=2 fd=8 retained_heap=383392 B
+--- PASS: TestPerfUserResources (14.05s)
+PASS
+ok  	github.com/zerys/dun-helper	14.051s

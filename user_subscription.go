@@ -1,17 +1,105 @@
 package main
 
 import (
+	"crypto/subtle"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path"
 	"strings"
+	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const userSubscriptionPrefix = "/subscriptions"
 
 var errUserInactive = errors.New("用户已禁用或到期")
+
+var subscriptionUsers subscriptionUserCache
+
+type subscriptionRegistryStamp struct {
+	present    bool
+	dev, inode uint64
+	size       int64
+	mtime      unix.Timespec
+	ctime      unix.Timespec
+}
+
+type subscriptionUserCache struct {
+	mu    sync.Mutex
+	stamp subscriptionRegistryStamp
+	users []ManagedUser
+}
+
+func loadUserSubscription(token string) (*State, *ManagedUser, error) {
+	return subscriptionUsers.lookup(systemUserStore(), dunConfigLockPath, token)
+}
+
+func (c *subscriptionUserCache) lookup(store userStore, lockPath, token string) (*State, *ManagedUser, error) {
+	// Keep readers mutually exclusive with each other as well as with writers.
+	// Overlapping shared readers can indefinitely postpone a waiting revocation.
+	unlock, err := lockConfigFile(lockPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+	if err := store.checkJournal(); err != nil {
+		return nil, nil, err
+	}
+	users, err := c.read(store)
+	if err != nil {
+		return nil, nil, err
+	}
+	now := time.Now()
+	for i := range users {
+		user := &users[i]
+		if subtle.ConstantTimeCompare([]byte(user.SubscriptionToken), []byte(token)) == 1 && user.active(now) {
+			st, err := store.loadState()
+			return st, user, err
+		}
+	}
+	return nil, nil, errUserNotFound
+}
+
+// The caller holds the configuration lock. Publish only validated data
+// and leave it immutable so other requests can keep reading it during a refresh.
+func (c *subscriptionUserCache) read(store userStore) ([]ManagedUser, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	stamp, err := statSubscriptionRegistry(store.registry)
+	if err == nil && stamp == c.stamp {
+		return c.users, nil
+	}
+	c.stamp, c.users = subscriptionRegistryStamp{}, nil
+	if err != nil || !stamp.present {
+		return nil, err
+	}
+	data, err := store.readUsers()
+	if err != nil {
+		return nil, err
+	}
+	if current, err := statSubscriptionRegistry(store.registry); err != nil || current != stamp {
+		return nil, errors.New("读取期间用户配置已变更")
+	}
+	c.stamp, c.users = stamp, data.Users
+	return c.users, nil
+}
+
+func statSubscriptionRegistry(path string) (subscriptionRegistryStamp, error) {
+	var st unix.Stat_t
+	err := unix.Lstat(path, &st)
+	if errors.Is(err, unix.ENOENT) {
+		return subscriptionRegistryStamp{}, nil
+	}
+	if err != nil || st.Mode&unix.S_IFMT != unix.S_IFREG || st.Mode&0777 != 0600 || st.Uid != uint32(os.Geteuid()) {
+		return subscriptionRegistryStamp{}, errors.New("无法读取受保护的用户配置")
+	}
+	// Linux ctime also changes on in-place writes that preserve size and mtime.
+	return subscriptionRegistryStamp{present: true, dev: uint64(st.Dev), inode: uint64(st.Ino), size: st.Size, mtime: st.Mtim, ctime: st.Ctim}, nil
+}
 
 type ManagedUserLinks struct {
 	Links []string `json:"links"`

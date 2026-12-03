@@ -96,8 +96,8 @@ func TestUserStoreRecoversInterruptedTransaction(t *testing.T) {
 	if _, err := store.request(UserRequest{Action: "status"}, now); err == nil {
 		t.Fatal("read exposed a partially committed registry")
 	}
-	if err := store.reconcile(now); err != nil {
-		t.Fatal(err)
+	if restarted, err := store.reconcile(now); err != nil || !restarted {
+		t.Fatalf("recovery should report a confirmed restart: %v", err)
 	}
 	if !bytes.Equal(runtime.applied, oldConfig.Data) || store.checkJournal() != nil || runtime.restarts != 2 {
 		t.Fatal("startup recovery failed to restore the previously committed configuration")
@@ -123,10 +123,10 @@ func TestUserStoreExpiryRevokesAndDoesNotRestartRepeatedly(t *testing.T) {
 		}
 	}
 	clock := now.AddDate(0, 0, 1)
-	if err := store.reconcile(clock); err != nil {
-		t.Fatal(err)
+	if restarted, err := store.reconcile(clock); err != nil || !restarted {
+		t.Fatalf("expiry should report a confirmed restart: %v", err)
 	}
-	if err := store.reconcile(clock); err != nil || runtime.restarts != 3 {
+	if restarted, err := store.reconcile(clock); err != nil || restarted || runtime.restarts != 3 {
 		t.Fatalf("expiry was not batched or restarted again: %v/%d", err, runtime.restarts)
 	}
 	for _, user := range data.Users {
@@ -145,13 +145,13 @@ func TestUserStoreFailedExpiryStopsAndRecovers(t *testing.T) {
 	}
 	runtime.rejectRestarts = 1
 	clock := now.AddDate(0, 0, 1)
-	if err := store.reconcile(clock); err == nil || runtime.active || runtime.stops != 1 {
+	if restarted, err := store.reconcile(clock); err == nil || restarted || runtime.active || runtime.stops != 1 {
 		t.Fatalf("failed expiry did not stop old runtime: %v", err)
 	}
 	if _, err := store.request(UserRequest{Action: "disable", User: "past-due"}, clock); err == nil {
 		t.Fatal("mutation succeeded during an unconfirmed revocation")
 	}
-	if err := store.reconcile(clock); err != nil || !runtime.active || bytes.Contains(runtime.applied, []byte(`"name": "past-due"`)) {
+	if restarted, err := store.reconcile(clock); err != nil || !restarted || !runtime.active || bytes.Contains(runtime.applied, []byte(`"name": "past-due"`)) {
 		t.Fatalf("failed expiry recovery: %v", err)
 	}
 }

@@ -1,0 +1,13 @@
+{"backups":0,"free_bytes":883986432,"iteration":0,"step":"initial"}
+{"backups":0,"free_bytes":874856448,"iteration":1,"step":"downloaded"}
+{"backups":1,"free_bytes":865579008,"iteration":1,"step":"backup-and-staged"}
+{"backups":1,"free_bytes":874708992,"iteration":1,"step":"pruned"}
+{"backups":1,"free_bytes":865579008,"iteration":2,"step":"downloaded"}
+{"backups":2,"free_bytes":856305664,"iteration":2,"step":"backup-and-staged"}
+{"backups":2,"free_bytes":865435648,"iteration":2,"step":"pruned"}
+{"backups":2,"free_bytes":856305664,"iteration":3,"step":"downloaded"}
+{"backups":3,"free_bytes":847032320,"iteration":3,"step":"backup-and-staged"}
+{"backups":2,"free_bytes":865435648,"iteration":3,"step":"pruned"}
+{"backups":2,"free_bytes":856305664,"iteration":4,"step":"downloaded"}
+{"backups":3,"free_bytes":847032320,"iteration":4,"step":"backup-and-staged"}
+{"backups":2,"free_bytes":865435648,"iteration":4,"step":"pruned"}

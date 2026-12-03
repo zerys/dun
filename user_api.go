@@ -105,11 +105,11 @@ func userAPICommand(args []string) error {
 			}
 			fmt.Println("远程管理 API 已停用")
 			if cfg != nil {
-				fmt.Printf("独立 HTTPS 已配置，入口为 %s%s\n", cfg.url(), userAPIPath)
+				fmt.Printf("独立 HTTPS 已配置，启用后的入口为 %s%s\n", cfg.url(), userAPIPath)
 			}
 			return nil
 		}
-		endpoint, mode, err := activeUserAPIEndpoint()
+		endpoint, mode, err := checkCurrentUserAPIEndpoint((*userAPIHTTPSConfig).verify)
 		if err != nil {
 			return fmt.Errorf("管理 API 已配置，HTTPS 接入检查失败：%w", err)
 		}
@@ -136,6 +136,11 @@ func userAPICommand(args []string) error {
 		if err := removeNATOriginFile(userAPIDigestFile); err != nil {
 			return errors.New("无法停用管理 API")
 		}
+		if svcActive(svcWeb) {
+			if err := signalUserAPIHTTPSService(); err != nil {
+				fmt.Printf("管理凭据已撤销，%v\n", err)
+			}
+		}
 		fmt.Println("远程管理 API 已停用")
 		return nil
 	}
@@ -143,17 +148,25 @@ func userAPICommand(args []string) error {
 	if err != nil {
 		return err
 	}
+	var direct *userAPIHTTPSConfig
 	if command == "enable" {
 		if enabled {
 			return errors.New("管理 API 已启用，需要新 Token 时使用 dun api rotate")
 		}
-		if _, _, err := activeUserAPIEndpoint(); err != nil {
+		if _, _, err := checkCurrentUserAPIEndpoint(func(cfg *userAPIHTTPSConfig) error {
+			direct = cfg
+			_, _, err := cfg.certificate()
+			return err
+		}); err != nil {
 			return err
 		}
 	} else if !enabled {
 		return errors.New("管理 API 已停用，请先启用")
 	}
 	token, err := generateUserAPIToken(userAPIDigestFile)
+	if direct != nil && err == nil {
+		err = confirmUserAPIActivation(userAPIDigestFile, signalUserAPIHTTPSService, direct.awaitStart)
+	}
 	if err != nil {
 		return err
 	}
@@ -161,7 +174,23 @@ func userAPICommand(args []string) error {
 	return nil
 }
 
-func activeUserAPIEndpoint() (string, string, error) {
+func confirmUserAPIActivation(digestFile string, notify, verify func() error) error {
+	err := notify()
+	if err == nil {
+		err = verify()
+	}
+	if err == nil {
+		return nil
+	}
+	if removeErr := removeNATOriginFile(digestFile); removeErr != nil {
+		return fmt.Errorf("独立 HTTPS 启用失败，无法撤销新凭据，请立即运行 dun api disable：%w", err)
+	}
+	// The failed probe might have reached a server that has already bound the port.
+	_ = notify()
+	return fmt.Errorf("独立 HTTPS 启用失败，已撤销新凭据：%w", err)
+}
+
+func checkCurrentUserAPIEndpoint(verify func(*userAPIHTTPSConfig) error) (string, string, error) {
 	st, err := loadStateStrict()
 	if err != nil {
 		return "", "", err
@@ -170,7 +199,7 @@ func activeUserAPIEndpoint() (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	return checkUserAPIEndpoint(st, cfg, (*userAPIHTTPSConfig).verify, checkUserAPIOrigin)
+	return checkUserAPIEndpoint(st, cfg, verify, checkUserAPIOrigin)
 }
 
 func checkUserAPIEndpoint(st *State, cfg *userAPIHTTPSConfig, verifyDirect func(*userAPIHTTPSConfig) error, verifyNAT func(*State) error) (string, string, error) {

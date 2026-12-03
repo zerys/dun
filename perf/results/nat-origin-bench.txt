@@ -1,0 +1,119 @@
+commit 1e0313171f9ee7931269427224835343ffdee0c7
+go version go1.26.0 linux/amd64
+method: taskset -c 7 env GOMAXPROCS=1 go test -run ^$ -bench ^BenchmarkNAT -benchmem -benchtime=400ms -count=5 .
+goos: linux
+goarch: amd64
+pkg: github.com/zerys/dun-helper
+cpu: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+BenchmarkNATOriginAuthentication/CloudflarePeer         	10946506	        43.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkNATOriginAuthentication/CloudflarePeer         	10729156	        43.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkNATOriginAuthentication/CloudflarePeer         	11000241	        45.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkNATOriginAuthentication/CloudflarePeer         	10918096	        43.88 ns/op	       0 B/op	       0 allocs/op
+BenchmarkNATOriginAuthentication/CloudflarePeer         	10739335	        44.97 ns/op	       0 B/op	       0 allocs/op
+BenchmarkNATOriginAuthentication/NATGatewayAndHeader    	 1000000	       489.1 ns/op	      32 B/op	       1 allocs/op
+BenchmarkNATOriginAuthentication/NATGatewayAndHeader    	 1000000	       497.9 ns/op	      32 B/op	       1 allocs/op
+BenchmarkNATOriginAuthentication/NATGatewayAndHeader    	  840478	       557.2 ns/op	      32 B/op	       1 allocs/op
+BenchmarkNATOriginAuthentication/NATGatewayAndHeader    	  797884	       564.3 ns/op	      32 B/op	       1 allocs/op
+BenchmarkNATOriginAuthentication/NATGatewayAndHeader    	  965017	       540.5 ns/op	      32 B/op	       1 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestKeepalive    	    4676	    101628 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44600 B/op	     131 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestKeepalive    	    4903	     97167 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44598 B/op	     131 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestKeepalive    	    5025	     96701 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44598 B/op	     131 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestKeepalive    	    4384	     97899 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44598 B/op	     131 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestKeepalive    	    5011	     95871 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44598 B/op	     131 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestFresh        	    2029	    288681 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	   56480 B/op	     190 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestFresh        	    2032	    234319 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	   56480 B/op	     190 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestFresh        	    1932	    247830 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	   56480 B/op	     190 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestFresh        	    1920	    267078 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	   56480 B/op	     190 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/RequestFresh        	    1813	    260300 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	   56480 B/op	     190 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketUpgrade    	    1180	    385737 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	  152219 B/op	     294 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketUpgrade    	    1244	    431834 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	  152216 B/op	     294 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketUpgrade    	    1092	    410196 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	  152216 B/op	     294 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketUpgrade    	    1316	    405527 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	  152216 B/op	     294 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketUpgrade    	    1119	    389896 ns/op	         0 handshake/op	         0 resumed/op	         0 reused/op	  152216 B/op	     294 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho256B   	   16033	     30230 ns/op	  16.94 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho256B   	   16378	     29264 ns/op	  17.50 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho256B   	   16628	     28646 ns/op	  17.87 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho256B   	   16963	     28279 ns/op	  18.11 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho256B   	   16569	     29514 ns/op	  17.35 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho32KiB  	   10000	     45286 ns/op	1447.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho32KiB  	   10000	     44827 ns/op	1461.98 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho32KiB  	   10395	     45564 ns/op	1438.32 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho32KiB  	   10000	     50390 ns/op	1300.57 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho32KiB  	    9655	     48315 ns/op	1356.43 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho1MiB   	     421	   1249759 ns/op	1678.04 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho1MiB   	     378	   1180862 ns/op	1775.95 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho1MiB   	     379	   1302182 ns/op	1610.49 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho1MiB   	     409	   1299925 ns/op	1613.29 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTP/WebSocketEcho1MiB   	     438	   1060290 ns/op	1977.90 MB/s	       0 B/op	       0 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestKeepalive   	    3906	    112058 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44673 B/op	     134 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestKeepalive   	    4305	    107479 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44673 B/op	     134 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestKeepalive   	    4218	    115593 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44673 B/op	     134 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestKeepalive   	    3943	    106855 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44673 B/op	     134 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestKeepalive   	    4489	    116144 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   44673 B/op	     134 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestFresh       	     357	   1338014 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  173879 B/op	    1033 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestFresh       	     342	   1202903 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  173903 B/op	    1034 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestFresh       	     441	   1112021 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  173882 B/op	    1033 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestFresh       	     453	   1098839 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  173890 B/op	    1034 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestFresh       	     422	   1073727 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  173883 B/op	    1033 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestResumeTLS13 	     477	    997345 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191102 B/op	    1123 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestResumeTLS13 	     488	   1120376 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191098 B/op	    1123 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestResumeTLS13 	     398	   1057774 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191097 B/op	    1123 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestResumeTLS13 	     438	    963498 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191097 B/op	    1123 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/RequestResumeTLS13 	     482	    967496 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191099 B/op	    1123 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketUpgrade   	     396	   1335570 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269615 B/op	    1138 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketUpgrade   	     330	   1443775 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269696 B/op	    1138 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketUpgrade   	     289	   1550549 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269676 B/op	    1138 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketUpgrade   	     370	   1397398 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269673 B/op	    1138 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketUpgrade   	     356	   1425794 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269615 B/op	    1138 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho256B  	   14361	     33621 ns/op	  15.23 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho256B  	   14954	     32199 ns/op	  15.90 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho256B  	   14850	     32094 ns/op	  15.95 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho256B  	   14870	     32596 ns/op	  15.71 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho256B  	   14244	     33357 ns/op	  15.35 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho32KiB 	    4564	     97981 ns/op	 668.86 MB/s	     136 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho32KiB 	    5001	     98294 ns/op	 666.73 MB/s	     112 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho32KiB 	    4936	     98874 ns/op	 662.82 MB/s	     113 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho32KiB 	    4167	     98793 ns/op	 663.37 MB/s	     125 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho32KiB 	    4783	     96077 ns/op	 682.12 MB/s	     115 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho1MiB  	     184	   2692081 ns/op	 779.01 MB/s	    3748 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho1MiB  	     186	   2605932 ns/op	 804.76 MB/s	    3724 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho1MiB  	     188	   2627443 ns/op	 798.17 MB/s	    3701 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho1MiB  	     178	   2772643 ns/op	 756.37 MB/s	    3823 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/CF_HTTPS/WebSocketEcho1MiB  	     186	   2648944 ns/op	 791.69 MB/s	    3724 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestKeepalive  	    3872	    119692 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   45177 B/op	     139 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestKeepalive  	    4396	    112709 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   45177 B/op	     139 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestKeepalive  	    4471	    111231 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   45177 B/op	     139 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestKeepalive  	    4378	    108235 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   45177 B/op	     139 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestKeepalive  	    4238	    113220 ns/op	         0 handshake/op	         0 resumed/op	         1.000 reused/op	   45177 B/op	     139 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestFresh      	     446	   1051858 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  174384 B/op	    1038 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestFresh      	     468	   1117599 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  174402 B/op	    1039 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestFresh      	     436	   1071209 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  174396 B/op	    1039 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestFresh      	     433	   1132545 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  174367 B/op	    1038 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestFresh      	     416	   1136621 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  174388 B/op	    1038 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestResumeTLS13         	     469	    965244 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191602 B/op	    1128 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestResumeTLS13         	     462	   1004049 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191603 B/op	    1128 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestResumeTLS13         	     484	    963082 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191602 B/op	    1128 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestResumeTLS13         	     262	   1617867 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191599 B/op	    1128 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/RequestResumeTLS13         	     357	   1266153 ns/op	         1.000 handshake/op	         1.000 resumed/op	         0 reused/op	  191603 B/op	    1128 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketUpgrade           	     224	   1999346 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269775 B/op	    1141 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketUpgrade           	     376	   1436152 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269793 B/op	    1141 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketUpgrade           	     189	   2179453 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269780 B/op	    1141 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketUpgrade           	     296	   1878200 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269787 B/op	    1141 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketUpgrade           	     358	   1401165 ns/op	         1.000 handshake/op	         0 resumed/op	         0 reused/op	  269855 B/op	    1142 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho256B          	   14085	     35434 ns/op	  14.45 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho256B          	   13542	     35366 ns/op	  14.48 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho256B          	   13807	     34416 ns/op	  14.88 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho256B          	   13119	     36512 ns/op	  14.02 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho256B          	   14950	     32060 ns/op	  15.97 MB/s	      48 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho32KiB         	    4845	     95587 ns/op	 685.62 MB/s	     114 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho32KiB         	    4749	     97560 ns/op	 671.75 MB/s	     116 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho32KiB         	    4641	     96762 ns/op	 677.29 MB/s	     117 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho32KiB         	    4795	     99044 ns/op	 661.69 MB/s	     115 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho32KiB         	    4980	     94812 ns/op	 691.22 MB/s	     112 B/op	       2 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho1MiB          	     159	   2915650 ns/op	 719.27 MB/s	    4096 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho1MiB          	     171	   2842066 ns/op	 737.90 MB/s	    3916 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho1MiB          	     170	   2812058 ns/op	 745.77 MB/s	    3930 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho1MiB          	     177	   2665074 ns/op	 786.90 MB/s	    3835 B/op	      64 allocs/op
+BenchmarkNATOriginTransport/NAT_HTTPS/WebSocketEcho1MiB          	     175	   2750005 ns/op	 762.60 MB/s	    3862 B/op	      64 allocs/op
+PASS
+ok  	github.com/zerys/dun-helper	53.004s

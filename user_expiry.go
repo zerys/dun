@@ -33,24 +33,26 @@ func maintainUsers() error {
 		return err
 	}
 	defer unlock()
-	return store.reconcile(time.Now().UTC())
+	_, err = store.reconcile(time.Now().UTC())
+	return err
 }
 
-func (s userStore) reconcile(now time.Time) error {
+func (s userStore) reconcile(now time.Time) (restarted bool, err error) {
 	st, err := s.loadState()
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := s.recover(st); err != nil {
-		return err
+	restarted, err = s.recover(st)
+	if err != nil {
+		return restarted, err
 	}
 	data, err := s.readUsers()
 	if err != nil {
-		return s.failExpiry(err)
+		return restarted, s.failExpiry(err)
 	}
 	marker, err := readNATOriginFile(s.expiryStop, true)
 	if err != nil {
-		return errors.New("无法读取用户到期恢复标记")
+		return restarted, errors.New("无法读取用户到期恢复标记")
 	}
 	due := marker.Present
 	for i := range data.Users {
@@ -63,47 +65,48 @@ func (s userStore) reconcile(now time.Time) error {
 	if !st.installed() {
 		if marker.Present {
 			if s.active() && (s.stop() != nil || s.active()) {
-				return errors.New("无法停止已移除所有入站的 sing-box，标记仍保留")
+				return restarted, errors.New("无法停止已移除所有入站的 sing-box，标记仍保留")
 			}
-			return removeNATOriginFile(s.expiryStop)
+			return restarted, removeNATOriginFile(s.expiryStop)
 		}
-		return nil
+		return restarted, nil
 	}
 	if !due {
-		return nil
+		return restarted, nil
 	}
 	gen, _, err := marshalSBConfig(st, &data.UserRegistry, now)
 	if err != nil {
-		return s.failExpiry(err)
+		return restarted, s.failExpiry(err)
 	}
 	old, err := readNATOriginFile(s.config, true)
 	if err != nil {
-		return s.failExpiry(errors.New("无法读取 sing-box 配置"))
+		return restarted, s.failExpiry(errors.New("无法读取 sing-box 配置"))
 	}
 	changed := !bytes.Equal(old.Data, gen)
 	if !changed && !marker.Present {
-		return nil
+		return restarted, nil
 	}
 	if err := s.check(gen); err != nil {
-		return s.failExpiry(err)
+		return restarted, s.failExpiry(err)
 	}
 	running := s.active()
 	if running && !marker.Present {
 		if err := writeNATOriginFile(s.expiryStop, []byte("restart\n"), 0600); err != nil {
-			return s.failExpiry(errors.New("无法保存到期恢复标记"))
+			return restarted, s.failExpiry(errors.New("无法保存到期恢复标记"))
 		}
 	}
 	if changed {
 		if err := writeNATOriginFile(s.config, gen, 0600); err != nil {
-			return s.failExpiry(errors.New("无法保存删除过期凭据后的 sing-box 配置"))
+			return restarted, s.failExpiry(errors.New("无法保存删除过期凭据后的 sing-box 配置"))
 		}
 	}
 	if running || marker.Present {
 		if err := s.restart(st); err != nil {
-			return s.failExpiry(err)
+			return restarted, s.failExpiry(err)
 		}
+		restarted = true
 	}
-	return removeNATOriginFile(s.expiryStop)
+	return restarted, removeNATOriginFile(s.expiryStop)
 }
 
 // Never restore credentials known to have expired after a failed reload.
@@ -177,7 +180,7 @@ func restartExistingBox() {
 		return
 	}
 	defer unlock()
-	if systemUserStore().reconcile(time.Now().UTC()) == nil {
+	if restarted, err := systemUserStore().reconcile(time.Now().UTC()); err == nil && !restarted {
 		_ = svcDo("restart", svcBox)
 	}
 }
@@ -189,13 +192,18 @@ func serviceAction(action string) error {
 		return err
 	}
 	defer unlock()
+	restarted := false
 	if action != "stop" {
-		if err := systemUserStore().reconcile(time.Now().UTC()); err != nil {
+		restarted, err = systemUserStore().reconcile(time.Now().UTC())
+		if err != nil {
 			warn("%v", err)
 			return err
 		}
 	}
 	for _, service := range activeSvcs() {
+		if service == svcBox && restarted {
+			continue
+		}
 		if svcDo(action, service) != nil {
 			err = errors.New("服务操作失败，请检查服务状态和日志")
 			warn("无法 %s 服务 %s", action, service)

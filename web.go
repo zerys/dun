@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/tls"
 	_ "embed"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
 	"time"
@@ -248,8 +250,25 @@ func serve() {
 		}()
 		go wetestLoop()
 	}
+	var apiReload chan os.Signal
+	var apiUpgradeCheck <-chan time.Time
+	var apiUpdater dunUpdater
+	direct := &userAPIHTTPSService{api: api}
 	if st.installed() {
-		startDirectUserAPI(api)
+		cfg, err := loadUserAPIHTTPSConfig()
+		if err != nil {
+			log.Printf("独立管理 API HTTPS 未启动：%v", err)
+		} else if cfg != nil {
+			direct.config = cfg
+			apiReload = make(chan os.Signal, 1)
+			signal.Notify(apiReload, userAPIHTTPSReload)
+			apiUpdater = systemDunUpdater()
+			direct.upgradeProbe = userAPIHTTPSUpgradeDeadline(apiUpdater, version)
+			if !direct.upgradeProbe.IsZero() {
+				apiUpgradeCheck = time.After(min(time.Second, time.Until(direct.upgradeProbe)))
+			}
+			direct.reconcile()
+		}
 	}
 	go userExpiryLoop()
 	go renewLoop()
@@ -259,24 +278,26 @@ func serve() {
 		go logTrimLoop()
 	}
 	log.Printf("%s %s 已启动", productName, version)
-	if st.Reality == nil && st.WS == nil {
-		select {}
-	}
-	log.Fatal(<-errs)
-}
-
-func startDirectUserAPI(api *userAPIHandler) {
-	cfg, err := loadUserAPIHTTPSConfig()
-	if err != nil {
-		log.Printf("独立管理 API HTTPS 未启动：%v", err)
-		return
-	}
-	if cfg != nil {
-		go func() {
-			if err := cfg.serve(api); err != nil {
+	for {
+		select {
+		case err := <-errs:
+			log.Fatal(err)
+		case <-apiReload:
+			direct.reconcile()
+		case <-apiUpgradeCheck:
+			if left := time.Until(direct.upgradeProbe); left > 0 && !userAPIHTTPSUpgradeDeadline(apiUpdater, version).IsZero() {
+				apiUpgradeCheck = time.After(min(time.Second, left))
+			} else {
+				apiUpgradeCheck = nil
+				direct.upgradeProbe = time.Time{}
+				direct.reconcile()
+			}
+		case err := <-direct.done:
+			direct.server, direct.done = nil, nil
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Printf("独立管理 API HTTPS 已停止：%v", err)
 			}
-		}()
+		}
 	}
 }
 

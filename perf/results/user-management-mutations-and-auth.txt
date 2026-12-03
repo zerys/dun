@@ -1,0 +1,183 @@
+1e0313171f9ee7931269427224835343ffdee0c7
+go version go1.26.0 linux/amd64
+=== RUN   TestPerfUserMutationRestarts
+=== RUN   TestPerfUserMutationRestarts/active_expiry_extension
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/expire_now
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_expired
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/disable_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/disable_already_disabled
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/enable_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/enable_expired
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/change_active_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/change_disabled_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/equivalent_protocol_list
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/create_user
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_disable
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_renewal
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+--- PASS: TestPerfUserMutationRestarts (0.19s)
+    --- PASS: TestPerfUserMutationRestarts/active_expiry_extension (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/expire_now (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_already_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_active_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_disabled_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/equivalent_protocol_list (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/create_user (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/replay_disable (0.02s)
+    --- PASS: TestPerfUserMutationRestarts/replay_renewal (0.02s)
+=== RUN   TestPerfUserMutationRestarts
+=== RUN   TestPerfUserMutationRestarts/active_expiry_extension
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/expire_now
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_expired
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/disable_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/disable_already_disabled
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/enable_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/enable_expired
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/change_active_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/change_disabled_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/equivalent_protocol_list
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/create_user
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_disable
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_renewal
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+--- PASS: TestPerfUserMutationRestarts (0.13s)
+    --- PASS: TestPerfUserMutationRestarts/active_expiry_extension (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/expire_now (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_already_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_active_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_disabled_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/equivalent_protocol_list (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/create_user (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/replay_disable (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/replay_renewal (0.01s)
+=== RUN   TestPerfUserMutationRestarts
+=== RUN   TestPerfUserMutationRestarts/active_expiry_extension
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/expire_now
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_expired
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/renew_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/disable_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/disable_already_disabled
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/enable_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/enable_expired
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/change_active_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/change_disabled_protocols
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/equivalent_protocol_list
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/create_user
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_active
+    perf_users_test.go:491: registry_changed=true config_changed=true checks=1 restarts=1
+=== RUN   TestPerfUserMutationRestarts/delete_disabled
+    perf_users_test.go:491: registry_changed=true config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_disable
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+=== RUN   TestPerfUserMutationRestarts/replay_renewal
+    perf_users_test.go:491: registry_changed=false config_changed=false checks=0 restarts=0
+--- PASS: TestPerfUserMutationRestarts (0.15s)
+    --- PASS: TestPerfUserMutationRestarts/active_expiry_extension (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/expire_now (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/renew_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/disable_already_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/enable_expired (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_active_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/change_disabled_protocols (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/equivalent_protocol_list (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/create_user (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_active (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/delete_disabled (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/replay_disable (0.01s)
+    --- PASS: TestPerfUserMutationRestarts/replay_renewal (0.02s)
+goos: linux
+goarch: amd64
+pkg: github.com/zerys/dun-helper
+cpu: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+BenchmarkPerfUserDirectAPIDigest
+BenchmarkPerfUserDirectAPIDigest/disabled
+BenchmarkPerfUserDirectAPIDigest/disabled-2         	   15368	     19624 ns/op	         1.000 digest-checks/op	    7843 B/op	      49 allocs/op
+BenchmarkPerfUserDirectAPIDigest/disabled-2         	   12692	     23715 ns/op	         1.000 digest-checks/op	    7842 B/op	      49 allocs/op
+BenchmarkPerfUserDirectAPIDigest/disabled-2         	   10000	     35983 ns/op	         1.000 digest-checks/op	    7842 B/op	      49 allocs/op
+BenchmarkPerfUserDirectAPIDigest/no_header
+BenchmarkPerfUserDirectAPIDigest/no_header-2        	    6176	     61966 ns/op	         1.000 digest-checks/op	    9395 B/op	      56 allocs/op
+BenchmarkPerfUserDirectAPIDigest/no_header-2        	    7514	     49108 ns/op	         1.000 digest-checks/op	    9395 B/op	      56 allocs/op
+BenchmarkPerfUserDirectAPIDigest/no_header-2        	    7168	     55813 ns/op	         1.000 digest-checks/op	    9395 B/op	      56 allocs/op
+BenchmarkPerfUserDirectAPIDigest/malformed_bearer
+BenchmarkPerfUserDirectAPIDigest/malformed_bearer-2 	    6530	     50181 ns/op	         1.000 digest-checks/op	    9427 B/op	      58 allocs/op
+BenchmarkPerfUserDirectAPIDigest/malformed_bearer-2 	   10000	     52246 ns/op	         1.000 digest-checks/op	    9427 B/op	      58 allocs/op
+BenchmarkPerfUserDirectAPIDigest/malformed_bearer-2 	    8700	     33181 ns/op	         1.000 digest-checks/op	    9427 B/op	      58 allocs/op
+BenchmarkPerfUserDirectAPIDigest/wrong_token
+BenchmarkPerfUserDirectAPIDigest/wrong_token-2      	    5924	     59636 ns/op	         2.000 digest-checks/op	   10747 B/op	      66 allocs/op
+BenchmarkPerfUserDirectAPIDigest/wrong_token-2      	    6572	     43951 ns/op	         2.000 digest-checks/op	   10747 B/op	      66 allocs/op
+BenchmarkPerfUserDirectAPIDigest/wrong_token-2      	    6016	     59101 ns/op	         2.000 digest-checks/op	   10747 B/op	      66 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_help
+BenchmarkPerfUserDirectAPIDigest/valid_help-2       	    3454	     75648 ns/op	         2.000 digest-checks/op	   13583 B/op	      98 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_help-2       	    4148	     75831 ns/op	         2.000 digest-checks/op	   13584 B/op	      98 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_help-2       	    3969	     75041 ns/op	         2.000 digest-checks/op	   13583 B/op	      98 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_status
+BenchmarkPerfUserDirectAPIDigest/valid_status-2     	     124	   2434428 ns/op	         3.000 digest-checks/op	  278181 B/op	    1949 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_status-2     	     130	   2421208 ns/op	         3.000 digest-checks/op	  280100 B/op	    1950 allocs/op
+BenchmarkPerfUserDirectAPIDigest/valid_status-2     	     134	   2254279 ns/op	         3.000 digest-checks/op	  278989 B/op	    1949 allocs/op
+PASS
+ok  	github.com/zerys/dun-helper	6.625s

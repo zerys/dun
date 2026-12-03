@@ -66,7 +66,7 @@ API 默认停用。普通 Debian KVM、LXC 和 Podman 可用 dun 自带的管理
 | `cert_file`、`key_file` | 已签发证书链和匹配私钥的绝对 PEM 路径。私钥可设为 `0600`，或设为 `0640` 并仅授权受信任的组读取 |
 | `ca_file` | 私有 CA 签发时填写 CA 证书的绝对 PEM 路径。dun 用它验证信任链，远程客户端也须信任该 CA。省略时使用系统信任库 |
 
-确认配置和证书由 root 管理，再重启 dun。dun 在 TLS 监听就绪后接受 `dun api enable`。已有管理 Token 时直接用 `dun api status` 核对接入，无需轮换。
+确认配置和证书由 root 管理，再重启 dun 以读取独立 HTTPS 配置。运行 `dun api enable` 时，dun 启动 TLS 监听并验证本地接入。已有管理 Token 时，重启后用 `dun api status` 核对接入，无需轮换。
 
 ```sh
 chmod 0600 /etc/dun/user-api-https.json
@@ -108,7 +108,7 @@ dun api disable
 dun api help
 ```
 
-`enable` 用于首次启用，`rotate` 用于更换管理 Token，`disable` 即时停用管理 API。停用后若需释放独立监听端口，移除 `/etc/dun/user-api-https.json` 后重启 dun。
+`enable` 用于启用管理 API，`rotate` 用于更换管理 Token。`disable` 立即撤销管理 Token，并通知 dun 关闭独立 HTTPS 监听。启用、轮换和停用期间，dun 和 sing-box 继续运行。首次添加或改动独立 HTTPS 配置后，需重启 dun 读取配置。
 
 ### 请求与重试
 

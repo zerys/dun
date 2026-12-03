@@ -2,9 +2,59 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestConfirmUserAPIActivation(t *testing.T) {
+	failed := errors.New("test activation failure")
+	for _, tc := range []struct {
+		name                 string
+		notifyErr, verifyErr error
+		wantNotifications    int
+		wantVerification     bool
+	}{
+		{name: "active", wantNotifications: 1, wantVerification: true},
+		{name: "service unavailable", notifyErr: failed, wantNotifications: 2},
+		{name: "HTTPS probe failed", verifyErr: failed, wantNotifications: 2, wantVerification: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "api.sha256")
+			_, err := generateUserAPIToken(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			notifications := 0
+			verified := false
+			err = confirmUserAPIActivation(path, func() error {
+				notifications++
+				_, present, err := readUserAPIDigest(path)
+				if err != nil || present != (notifications == 1) {
+					t.Fatalf("credential state did not match notification %d: %v", notifications, err)
+				}
+				return tc.notifyErr
+			}, func() error {
+				verified = true
+				return tc.verifyErr
+			})
+			if notifications != tc.wantNotifications || verified != tc.wantVerification {
+				t.Fatalf("got %d notifications and verification=%t", notifications, verified)
+			}
+			_, present, digestErr := readUserAPIDigest(path)
+			if digestErr != nil {
+				t.Fatal(digestErr)
+			}
+			if tc.notifyErr == nil && tc.verifyErr == nil {
+				if err != nil || !present {
+					t.Fatalf("working TLS endpoint did not activate: %v", err)
+				}
+			} else if !errors.Is(err, failed) || present {
+				t.Fatalf("failed TLS activation retained its credential: %v", err)
+			}
+		})
+	}
+}
 
 func TestUserAPIEndpointDirectDoesNotDependOnNAT(t *testing.T) {
 	cfg := &userAPIHTTPSConfig{Listen: "127.0.0.1:9443", Host: "admin.example.org"}

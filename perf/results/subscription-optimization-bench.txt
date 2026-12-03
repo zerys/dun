@@ -1,0 +1,36 @@
+goos: linux
+goarch: amd64
+pkg: github.com/zerys/dun-helper
+cpu: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/before  	     158	   1786711 ns/op	  212915 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/before  	     201	   1396102 ns/op	  212910 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/before  	     229	   1416606 ns/op	  212933 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/before  	     213	   1390639 ns/op	  212909 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/before  	     204	   1605294 ns/op	  212909 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/after   	    3099	    112425 ns/op	   16610 B/op	     133 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/after   	    4068	     95292 ns/op	   16546 B/op	     133 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/after   	    4033	     99315 ns/op	   16546 B/op	     133 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/after   	    2857	     99244 ns/op	   16546 B/op	     133 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit/after   	    2560	    103892 ns/op	   16546 B/op	     133 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/before  	     183	   1666548 ns/op	  229506 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/before  	     162	   1710067 ns/op	  229505 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/before  	     189	   1707375 ns/op	  229505 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/before  	     170	   1785221 ns/op	  229506 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/before  	     194	   1673974 ns/op	  229505 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/after   	    2458	    102166 ns/op	   33141 B/op	     159 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/after   	    3181	    103192 ns/op	   33141 B/op	     159 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/after   	    2973	    104451 ns/op	   33141 B/op	     159 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/after   	    3487	    105762 ns/op	   33141 B/op	     159 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit/after   	    3614	    109426 ns/op	   33141 B/op	     159 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/before         	     190	   1622563 ns/op	  203435 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/before         	     157	   1801441 ns/op	  203436 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/before         	     210	   1461384 ns/op	  203436 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/before         	     192	   1537733 ns/op	  203434 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/before         	     181	   1661514 ns/op	  203437 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/after          	   10000	     35206 ns/op	    7073 B/op	      30 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/after          	    7996	     38166 ns/op	    7073 B/op	      30 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/after          	   10000	     34210 ns/op	    7073 B/op	      30 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/after          	   10000	     35814 ns/op	    7073 B/op	      30 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token/after          	    8612	     34210 ns/op	    7073 B/op	      30 allocs/op
+PASS
+ok  	github.com/zerys/dun-helper	9.596s

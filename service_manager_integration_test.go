@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -166,9 +167,34 @@ func TestOpenRCIntegration(t *testing.T) {
 	if err := checkUpgradeHealth(false); err != nil {
 		t.Fatal(err)
 	}
-	apiToken := invoke(selfPath, "api", "enable")
-	apiLines := strings.Fields(apiToken)
-	apiToken = apiLines[len(apiLines)-1]
+	writeFixture(userAPIHTTPSPath, []byte("{invalid JSON"), 0600)
+	if err := checkUpgradeHealth(false); err == nil {
+		t.Fatal("inactive standalone HTTPS settings with invalid JSON passed upgrade health")
+	}
+	writeFixture(userAPIHTTPSPath, apiConfig, 0600)
+	apiStopped := func() {
+		t.Helper()
+		for limit := time.Now().Add(2 * time.Second); time.Now().Before(limit); time.Sleep(25 * time.Millisecond) {
+			conn, err := net.DialTimeout("tcp", cfg.Listen, 100*time.Millisecond)
+			if errors.Is(err, syscall.ECONNREFUSED) {
+				return
+			}
+			if err == nil {
+				conn.Close()
+			}
+		}
+		t.Fatal("inactive standalone HTTPS API has not released its port")
+	}
+	apiStopped()
+	readToken := func(action string) string {
+		t.Helper()
+		lines := strings.Fields(invoke(selfPath, "api", action))
+		if len(lines) == 0 || !validNATOriginToken(lines[len(lines)-1]) {
+			t.Fatal("missing new management token")
+		}
+		return lines[len(lines)-1]
+	}
+	apiToken := readToken("enable")
 	_, apiRoots, err := cfg.certificate()
 	if err != nil {
 		t.Fatal(err)
@@ -282,6 +308,31 @@ func TestOpenRCIntegration(t *testing.T) {
 	if resp.StatusCode != http.StatusSwitchingProtocols || checkNATOriginUpgrade(resp, challenge) != nil {
 		t.Fatalf("localhost TLS WebSocket handshake returned %d", resp.StatusCode)
 	}
+	apiLifecycleWebPID, err := managedServicePID(svcWeb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invoke(selfPath, "api", "disable")
+	apiStopped()
+	request(nat, wsRequest(sub, originToken), http.StatusOK)
+	request(nat, wsRequest(userAPIPath, originToken), http.StatusNotFound)
+	oldToken := apiToken
+	apiToken = readToken("enable")
+	checkAPIToken := func(token string, expected int) {
+		t.Helper()
+		status := apiRequest(`{"action":"status"}`)
+		status.Header.Set("Authorization", "Bearer "+token)
+		request(api, status, expected)
+	}
+	checkAPIToken(oldToken, http.StatusUnauthorized)
+	checkAPIToken(apiToken, http.StatusOK)
+	oldToken = apiToken
+	apiToken = readToken("rotate")
+	checkAPIToken(oldToken, http.StatusUnauthorized)
+	checkAPIToken(apiToken, http.StatusOK)
+	if pid, err := managedServicePID(svcWeb); err != nil || pid != apiLifecycleWebPID {
+		t.Fatal("API lifecycle restarted the dun HTTPS and WS origin service")
+	}
 	switchOpenRCFixtureVersion(t, successor)
 	profile = request(nat, wsRequest(sub, originToken), http.StatusOK)
 	if !bytes.Contains(profile, []byte(user.WSUUID)) {
@@ -290,6 +341,22 @@ func TestOpenRCIntegration(t *testing.T) {
 	status := apiRequest(`{"action":"status"}`)
 	status.Header.Set("Authorization", "Bearer "+apiToken)
 	request(api, status, http.StatusOK)
+
+	// The serving process already cached this subscription. Apply actual CLI
+	// mutations in a separate process and verify both the cache and sing-box.
+	invoke(selfPath, "user", "disable", user.Name)
+	request(nat, wsRequest(sub, originToken), http.StatusNotFound)
+	if bytes.Contains(readFixture(sbConf), []byte(user.WSUUID)) {
+		t.Fatal("CLI disable left the user in the live sing-box configuration")
+	}
+	invoke(selfPath, "user", "enable", user.Name)
+	request(nat, wsRequest(sub, originToken), http.StatusOK)
+	invoke(selfPath, "user", "set-protocols", user.Name, "none")
+	if profile := request(nat, wsRequest(sub, originToken), http.StatusOK); bytes.Contains(profile, []byte(user.WSUUID)) {
+		t.Fatal("subscription still exposes a revoked protocol after CLI mutation")
+	}
+	invoke(selfPath, "user", "set-protocols", user.Name, "ws")
+	request(nat, wsRequest(sub, originToken), http.StatusOK)
 
 	expires := time.Now().Add(7 * time.Second).UTC().Truncate(time.Second)
 	invoke(selfPath, "user", "set-expire", user.Name, expires.Format(time.RFC3339))
@@ -305,6 +372,13 @@ func TestOpenRCIntegration(t *testing.T) {
 	if !revoked() {
 		t.Fatal("background expiry did not revoke sing-box credentials")
 	}
+	request(nat, wsRequest(sub, originToken), http.StatusNotFound)
+	invoke(selfPath, "user", "set-expire", user.Name, "+1")
+	if profile := request(nat, wsRequest(sub, originToken), http.StatusOK); !bytes.Contains(profile, []byte(user.WSUUID)) || !bytes.Contains(readFixture(sbConf), []byte(user.WSUUID)) {
+		t.Fatal("renewing the expired user did not restore the subscription and sing-box configuration")
+	}
+	invoke(selfPath, "user", "delete", user.Name)
+	request(nat, wsRequest(sub, originToken), http.StatusNotFound)
 	if err := restoreNATOriginLocal(local, before); err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,60 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"os/signal"
+	"runtime"
+	"runtime/pprof"
+	"strconv"
+	"syscall"
+	"time"
+)
+
+// Copied into both source archives at build time. The probe opens no socket.
+func init() {
+	path := os.Getenv("DUN_PERF_TELEMETRY")
+	if path == "" {
+		return
+	}
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGUSR1)
+	go func() {
+		for range signals {
+			var memory runtime.MemStats
+			runtime.ReadMemStats(&memory)
+			data := struct {
+				HeapAlloc, HeapInuse, HeapSys, TotalAlloc uint64
+				Goroutines                                int
+				GC                                        uint32
+			}{memory.HeapAlloc, memory.HeapInuse, memory.HeapSys, memory.TotalAlloc, runtime.NumGoroutine(), memory.NumGC}
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+			if err == nil {
+				_ = json.NewEncoder(file).Encode(data)
+				_ = file.Close()
+			}
+		}
+	}()
+	if profile := os.Getenv("DUN_PERF_PROFILE_PATH"); profile != "" {
+		seconds, err := strconv.Atoi(os.Getenv("DUN_PERF_PROFILE_SECONDS"))
+		if err != nil || seconds < 1 {
+			panic("invalid audit profile duration")
+		}
+		startProfile := make(chan os.Signal, 1)
+		signal.Notify(startProfile, syscall.SIGUSR2)
+		go func() {
+			<-startProfile
+			file, err := os.OpenFile(profile, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+			if err != nil {
+				panic(err)
+			}
+			if err := pprof.StartCPUProfile(file); err != nil {
+				panic(err)
+			}
+			time.Sleep(time.Duration(seconds) * time.Second)
+			pprof.StopCPUProfile()
+			_ = file.Close()
+			signal.Stop(startProfile)
+		}()
+	}
+}

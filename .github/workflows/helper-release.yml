@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+env:
+  RELEASE_GO_VERSION: '1.26.11'
+  GOTOOLCHAIN: local
+
 jobs:
   test:
     uses: ./.github/workflows/ci.yml
@@ -36,7 +40,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version: ${{ env.RELEASE_GO_VERSION }}
       - name: Build and execute the native Linux binary
         shell: bash
         run: |
@@ -49,6 +53,7 @@ jobs:
             git merge-base --is-ancestor HEAD refs/remotes/origin/helper
             version=${GITHUB_REF_NAME#v}
           fi
+          test "$(go env GOVERSION)" = "go$RELEASE_GO_VERSION"
           test "$(go env GOARCH)" = "$ARCH"
           asset="dun-linux-$ARCH"
           GOOS=linux GOARCH="$ARCH" go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$asset" .
@@ -80,7 +85,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version: stable
+          go-version: ${{ env.RELEASE_GO_VERSION }}
       - uses: actions/download-artifact@v4
         with:
           pattern: dun-helper-linux-*
@@ -133,7 +138,7 @@ jobs:
           version=${GITHUB_REF_NAME%-helper.*}
           flags=(--latest)
           if [[ "$GITHUB_REF_NAME" == *-rc.* ]]; then
-            flags=(--prerelease)
+            flags=(--prerelease --latest=false)
           fi
           cat > release-notes.md <<EOF
           基于上游 ${version}，提供 Linux amd64 与 arm64 静态二进制。安装器和升级器按当前架构选择资产，两种架构使用同一份 SHA256SUMS 与兼容清单。
@@ -174,6 +179,20 @@ jobs:
           ```
 
           已运行增强版的 amd64 用户可执行 `dun upgrade install v1.1.6-helper.3-rc.1`。GitHub Latest 继续提供正式版。
+          EOF
+          fi
+          if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.4-rc.1 ]]; then
+            cat >> release-notes.md <<EOF
+
+          ## 性能优化候选版
+
+          订阅复用已经校验的用户数据，每次验证磁盘文件版本、待恢复事务和到期时间。独立 HTTPS API 停用时释放管理端口。用户到期维护已确认 sing-box 重启就绪时，后续重启复用该次结果。由 Go ${RELEASE_GO_VERSION} 构建 Linux amd64 和 arm64 资产。
+
+          本地 100 用户回环测试中，10 分钟混合负载的 dun 单核 CPU 由 82.30% 降至 46.68%，受管订阅 P99 由 19.92 ms 降至 6.03 ms。纯订阅的 16 并发吞吐从 659 增至 6,678 次/秒。生产 VPS 验收仍待完成。
+
+          已运行增强版的用户可明确指定候选标签：\`dun upgrade install $GITHUB_REF_NAME\`。GitHub Latest 继续提供正式版。
+
+          [性能报告与实测数据](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/perf/optimization-report.md) · [升级、验收及回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md#性能优化候选版验收)
           EOF
           fi
           if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.2 ]]; then

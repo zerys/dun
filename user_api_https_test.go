@@ -135,12 +135,22 @@ func TestStandaloneUserAPIHTTPS(t *testing.T) {
 	api.configured = func() (bool, error) { return enabled.Load(), nil }
 	cfg := newTestUserAPIHTTPSConfig(t, host)
 	client, _ := startTestUserAPIHTTPS(t, cfg, api, "tcp4", "127.0.0.1:0")
-	if err := cfg.verify(); err != nil {
-		t.Fatalf("disabled API health: %v", err)
+	if err := cfg.verify(); err == nil {
+		t.Fatal("an inactive API route passed the enabled health probe")
 	}
 	enabled.Store(true)
 	if err := cfg.verify(); err != nil {
 		t.Fatalf("enabled API health: %v", err)
+	}
+	for i := 0; i < cap(api.inFlight); i++ {
+		api.inFlight <- struct{}{}
+	}
+	busyErr := cfg.verify()
+	for len(api.inFlight) != 0 {
+		<-api.inFlight
+	}
+	if busyErr != nil {
+		t.Fatalf("busy API did not pass the standalone TLS health probe: %v", busyErr)
 	}
 	for _, tc := range []struct {
 		label, requestURL, authority, bearer string
@@ -201,6 +211,110 @@ func TestStandaloneUserAPIHTTPS(t *testing.T) {
 	if err == nil {
 		conn.Close()
 		t.Error("accepted TLS 1.1")
+	}
+}
+
+func TestStandaloneUserAPIHTTPSListenerFollowsEnablement(t *testing.T) {
+	cfg := newTestUserAPIHTTPSConfig(t, "127.0.0.1")
+	port, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Listen = port.Addr().String()
+	_ = port.Close()
+	api := newUserAPIHandler(func([32]byte) bool { return false }, nil)
+	service := &userAPIHTTPSService{config: cfg, api: api}
+	t.Cleanup(func() { _ = service.setEnabled(false) })
+	checkDisabled := func() {
+		t.Helper()
+		if service.done != nil || service.server != nil {
+			t.Fatal("standalone HTTPS still has a serving goroutine")
+		}
+		port, err := net.Listen("tcp4", cfg.Listen)
+		if err != nil {
+			t.Fatalf("standalone HTTPS did not release its port: %v", err)
+		}
+		_ = port.Close()
+	}
+	if err := service.setEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	checkDisabled()
+	for i := 0; i < 2; i++ {
+		if err := service.setEnabled(true); err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.verify(); err != nil {
+			t.Fatal(err)
+		}
+		original := service.server
+		if err := service.setEnabled(true); err != nil || original != service.server {
+			t.Fatalf("unchanged API state rebound the port: %v", err)
+		}
+		_, roots, err := cfg.certificate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: time.Second}, "tcp", cfg.Listen,
+			&tls.Config{RootCAs: roots, ServerName: cfg.Host, MinVersion: tls.VersionTLS12})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := service.setEnabled(false); err != nil {
+			conn.Close()
+			t.Fatal(err)
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+		_, readErr := conn.Read(make([]byte, 1))
+		conn.Close()
+		if readErr == nil || os.IsTimeout(readErr) {
+			t.Fatalf("disabled API left an accepted TLS connection open: %v", readErr)
+		}
+		checkDisabled()
+	}
+}
+
+func TestStandaloneUserAPIHTTPSLegacyUpgradeWindow(t *testing.T) {
+	const release = "1.1.6-helper.4-rc.1"
+	updater := dunUpdater{backups: upgradeBackupStore{Dir: t.TempDir()}}
+	if err := os.Chmod(updater.backups.Dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := updater.pendingPath()
+	for _, tc := range []struct {
+		name, target string
+		mode         os.FileMode
+		age          time.Duration
+		want         bool
+	}{
+		{name: "no pending transaction"},
+		{name: "matching transition", target: release, mode: 0600, want: true},
+		{name: "different target", target: "1.1.6-helper.3", mode: 0600},
+		{name: "unsafe mode", target: release, mode: 0644},
+		{name: "stale transition", target: release, mode: 0600, age: 2 * userAPIHTTPSUpgradeGrace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.target != "" {
+				data, err := json.Marshal(upgradePending{BackupID: "backup-123-456", Target: "v" + tc.target})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := writeNATOriginFile(path, data, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = os.Remove(path) })
+				if tc.age != 0 {
+					old := time.Now().Add(-tc.age)
+					if err := os.Chtimes(path, old, old); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			got := userAPIHTTPSUpgradeDeadline(updater, release)
+			if tc.want == got.IsZero() || !got.IsZero() && time.Until(got) > userAPIHTTPSUpgradeGrace {
+				t.Fatalf("unexpected legacy probe deadline: %v", got)
+			}
+		})
 	}
 }
 

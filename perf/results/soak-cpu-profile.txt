@@ -1,0 +1,77 @@
+File: helper
+Build ID: ca375fdb1d8ceaee4b07207ef59edfbdf7afeec9
+Type: cpu
+Time: 2026-12-03 13:00:50 CST
+Duration: 25s, Total samples = 21.33s (85.31%)
+Showing nodes accounting for 12.79s, 59.96% of 21.33s total
+Dropped 696 nodes (cum <= 0.11s)
+Showing top 25 nodes out of 286
+      flat  flat%   sum%        cum   cum%
+     2.25s 10.55% 10.55%      2.25s 10.55%  internal/runtime/syscall/linux.Syscall6
+     1.75s  8.20% 18.75%      3.93s 18.42%  regexp.(*Regexp).doOnePass
+     1.08s  5.06% 23.82%      2.09s  9.80%  encoding/json.checkValid
+     1.07s  5.02% 28.83%      1.07s  5.02%  regexp/syntax.(*Inst).MatchRunePos
+     0.93s  4.36% 33.19%      1.15s  5.39%  encoding/json.unquoteBytes
+     0.66s  3.09% 36.29%      0.66s  3.09%  crypto/internal/fips140/edwards25519/field.feMul
+     0.66s  3.09% 39.38%      0.68s  3.19%  encoding/json.stateInString
+     0.40s  1.88% 41.26%      0.40s  1.88%  crypto/internal/fips140/edwards25519/field.feSquare
+     0.39s  1.83% 43.08%      0.63s  2.95%  regexp.(*inputString).step
+     0.33s  1.55% 44.63%      0.57s  2.67%  encoding/json.(*decodeState).scanWhile
+     0.31s  1.45% 46.09%      0.40s  1.88%  encoding/json.(*decodeState).rescanLiteral
+     0.28s  1.31% 47.40%      0.28s  1.31%  crypto/internal/fips140/sha256.blockAVX2
+     0.27s  1.27% 48.66%      0.27s  1.27%  crypto/internal/fips140/sha3.keccakF1600
+     0.26s  1.22% 49.88%      4.89s 22.93%  encoding/json.(*decodeState).object
+     0.24s  1.13% 51.01%      0.25s  1.17%  unicode/utf8.DecodeRuneInString (inline)
+     0.22s  1.03% 52.04%      0.22s  1.03%  runtime.nextFreeFast (inline)
+     0.22s  1.03% 53.07%      0.22s  1.03%  unicode/utf8.DecodeRune (inline)
+     0.21s  0.98% 54.06%      0.21s  0.98%  aeshashbody
+     0.21s  0.98% 55.04%      0.31s  1.45%  encoding/json.stateEndValue
+     0.20s  0.94% 55.98%      0.20s  0.94%  runtime.memclrNoHeapPointers
+     0.19s  0.89% 56.87%      0.19s  0.89%  regexp.newLazyFlag (inline)
+     0.17s   0.8% 57.67%      0.40s  1.88%  crypto/internal/fips140/mlkem.sampleNTT
+     0.17s   0.8% 58.46%      0.27s  1.27%  runtime.tryDeferToSpanScan
+     0.16s  0.75% 59.21%      2.23s 10.45%  encoding/json.(*decodeState).literalStore
+     0.16s  0.75% 59.96%      0.16s  0.75%  runtime.(*mspan).writeHeapBitsSmall
+File: helper
+Build ID: ca375fdb1d8ceaee4b07207ef59edfbdf7afeec9
+Type: cpu
+Time: 2026-12-03 13:00:50 CST
+Duration: 25s, Total samples = 21.33s (85.31%)
+Showing nodes accounting for 6.75s, 31.65% of 21.33s total
+Dropped 696 nodes (cum <= 0.11s)
+Showing top 34 nodes out of 286
+      flat  flat%   sum%        cum   cum%
+     0.02s 0.094% 0.094%     19.81s 92.87%  net/http.(*conn).serve
+         0     0% 0.094%     13.75s 64.46%  net/http.HandlerFunc.ServeHTTP
+         0     0% 0.094%     13.75s 64.46%  net/http.serverHandler.ServeHTTP
+         0     0% 0.094%     13.13s 61.56%  main.siteHandlerWithUserAPI.func2
+         0     0% 0.094%     12.89s 60.43%  main.serveUserSubscription (inline)
+         0     0% 0.094%     12.89s 60.43%  main.userSubscriptionHandler
+         0     0% 0.094%     12.47s 58.46%  main.loadUserSubscription
+         0     0% 0.094%     11.69s 54.81%  main.userStore.readUsers
+     0.01s 0.047%  0.14%         7s 32.82%  encoding/json.Unmarshal
+         0     0%  0.14%      4.90s 22.97%  encoding/json.(*decodeState).unmarshal
+     0.26s  1.22%  1.36%      4.89s 22.93%  encoding/json.(*decodeState).object
+     0.05s  0.23%  1.59%      4.89s 22.93%  encoding/json.(*decodeState).value
+         0     0%  1.59%      4.67s 21.89%  crypto/tls.(*Conn).HandshakeContext (inline)
+         0     0%  1.59%      4.67s 21.89%  crypto/tls.(*Conn).handshakeContext
+         0     0%  1.59%      4.66s 21.85%  crypto/tls.(*Conn).serverHandshake
+     0.05s  0.23%  1.83%      4.60s 21.57%  main.(*UserRegistry).validate
+     0.03s  0.14%  1.97%      4.56s 21.38%  encoding/json.(*decodeState).array
+         0     0%  1.97%      4.35s 20.39%  crypto/tls.(*serverHandshakeStateTLS13).handshake
+         0     0%  1.97%      3.93s 18.42%  regexp.(*Regexp).MatchString (inline)
+         0     0%  1.97%      3.93s 18.42%  regexp.(*Regexp).doExecute
+         0     0%  1.97%      3.93s 18.42%  regexp.(*Regexp).doMatch (inline)
+     1.75s  8.20% 10.17%      3.93s 18.42%  regexp.(*Regexp).doOnePass
+         0     0% 10.17%      2.57s 12.05%  crypto/tls.(*serverHandshakeStateTLS13).processClientHello
+         0     0% 10.17%      2.50s 11.72%  crypto/tls.(*hybridKeyExchange).serverSharedSecret
+     2.25s 10.55% 20.72%      2.25s 10.55%  internal/runtime/syscall/linux.Syscall6
+     0.16s  0.75% 21.47%      2.23s 10.45%  encoding/json.(*decodeState).literalStore
+     0.01s 0.047% 21.52%      2.10s  9.85%  syscall.RawSyscall6
+     1.08s  5.06% 26.58%      2.09s  9.80%  encoding/json.checkValid
+     0.09s  0.42% 27.00%      1.74s  8.16%  runtime.mallocgc
+     0.02s 0.094% 27.10%      1.54s  7.22%  runtime.systemstack
+         0     0% 27.10%      1.49s  6.99%  syscall.Syscall
+     0.01s 0.047% 27.14%      1.39s  6.52%  crypto/tls.(*ecdhKeyExchange).serverSharedSecret
+     0.03s  0.14% 27.29%      1.38s  6.47%  crypto/ecdh.x25519ScalarMult
+     0.93s  4.36% 31.65%      1.15s  5.39%  encoding/json.unquoteBytes

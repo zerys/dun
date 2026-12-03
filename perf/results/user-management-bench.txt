@@ -1,0 +1,179 @@
+1e0313171f9ee7931269427224835343ffdee0c7
+go version go1.26.0 linux/amd64
+goos: linux
+goarch: amd64
+pkg: github.com/zerys/dun-helper
+cpu: Intel(R) Core(TM) i7-7700 CPU @ 3.60GHz
+BenchmarkPerfUserRegistry/users_0/file_only-2         	  119004	      2352 ns/op	     320 B/op	       3 allocs/op
+BenchmarkPerfUserRegistry/users_0/file_only-2         	  125283	      2439 ns/op	     320 B/op	       3 allocs/op
+BenchmarkPerfUserRegistry/users_0/file_only-2         	  131352	      2363 ns/op	     320 B/op	       3 allocs/op
+BenchmarkPerfUserRegistry/users_0/decode_validate-2   	  509019	       585.3 ns/op	     296 B/op	       6 allocs/op
+BenchmarkPerfUserRegistry/users_0/decode_validate-2   	  514208	       582.4 ns/op	     296 B/op	       6 allocs/op
+BenchmarkPerfUserRegistry/users_0/decode_validate-2   	  511324	       615.2 ns/op	     296 B/op	       6 allocs/op
+BenchmarkPerfUserRegistry/users_0/read_users-2        	  132664	      2319 ns/op	     368 B/op	       4 allocs/op
+BenchmarkPerfUserRegistry/users_0/read_users-2        	  117589	      2470 ns/op	     368 B/op	       4 allocs/op
+BenchmarkPerfUserRegistry/users_0/read_users-2        	  132852	      2269 ns/op	     368 B/op	       4 allocs/op
+BenchmarkPerfUserRegistry/users_10/file_only-2        	   20949	     14363 ns/op	    7176 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_10/file_only-2        	   18681	     16351 ns/op	    7176 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_10/file_only-2        	   17840	     16136 ns/op	    7176 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_10/decode_validate-2  	    2619	    115679 ns/op	   13553 B/op	     170 allocs/op
+BenchmarkPerfUserRegistry/users_10/decode_validate-2  	    2438	    115509 ns/op	   13553 B/op	     170 allocs/op
+BenchmarkPerfUserRegistry/users_10/decode_validate-2  	    2944	    100165 ns/op	   13553 B/op	     170 allocs/op
+BenchmarkPerfUserRegistry/users_10/read_users-2       	    2460	    127179 ns/op	   20730 B/op	     177 allocs/op
+BenchmarkPerfUserRegistry/users_10/read_users-2       	    2443	    114725 ns/op	   20730 B/op	     177 allocs/op
+BenchmarkPerfUserRegistry/users_10/read_users-2       	    2394	    118527 ns/op	   20730 B/op	     177 allocs/op
+BenchmarkPerfUserRegistry/users_50/file_only-2        	   13929	     21681 ns/op	   33416 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_50/file_only-2        	   13438	     22220 ns/op	   33416 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_50/file_only-2        	   13044	     22713 ns/op	   33416 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_50/decode_validate-2  	     616	    467493 ns/op	   65271 B/op	     772 allocs/op
+BenchmarkPerfUserRegistry/users_50/decode_validate-2  	     643	    471656 ns/op	   65270 B/op	     772 allocs/op
+BenchmarkPerfUserRegistry/users_50/decode_validate-2  	     650	    480351 ns/op	   65270 B/op	     772 allocs/op
+BenchmarkPerfUserRegistry/users_50/read_users-2       	     538	    559577 ns/op	   98690 B/op	     779 allocs/op
+BenchmarkPerfUserRegistry/users_50/read_users-2       	     566	    541888 ns/op	   98689 B/op	     779 allocs/op
+BenchmarkPerfUserRegistry/users_50/read_users-2       	     579	    510511 ns/op	   98690 B/op	     779 allocs/op
+BenchmarkPerfUserRegistry/users_100/file_only-2       	    9471	     32976 ns/op	   66216 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_100/file_only-2       	    9741	     33821 ns/op	   66216 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_100/file_only-2       	    8336	     37106 ns/op	   66216 B/op	       7 allocs/op
+BenchmarkPerfUserRegistry/users_100/decode_validate-2 	     217	   1360705 ns/op	  130208 B/op	    1523 allocs/op
+BenchmarkPerfUserRegistry/users_100/decode_validate-2 	     278	   1163210 ns/op	  130206 B/op	    1523 allocs/op
+BenchmarkPerfUserRegistry/users_100/decode_validate-2 	     292	   1042965 ns/op	  130205 B/op	    1523 allocs/op
+BenchmarkPerfUserRegistry/users_100/read_users-2      	     297	   1007967 ns/op	  196426 B/op	    1530 allocs/op
+BenchmarkPerfUserRegistry/users_100/read_users-2      	     291	   1069856 ns/op	  196429 B/op	    1530 allocs/op
+BenchmarkPerfUserRegistry/users_100/read_users-2      	     267	   1105349 ns/op	  196429 B/op	    1530 allocs/op
+BenchmarkPerfUserRegistry/lock_uncontended-2          	   67004	      4120 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPerfUserRegistry/lock_uncontended-2          	   75916	      4022 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPerfUserRegistry/lock_uncontended-2          	   69262	      3939 ns/op	      96 B/op	       2 allocs/op
+BenchmarkPerfUserExpiry/off_no_registry-2             	   45252	      6637 ns/op	    1024 B/op	       9 allocs/op
+BenchmarkPerfUserExpiry/off_no_registry-2             	   45008	      6736 ns/op	    1024 B/op	       9 allocs/op
+BenchmarkPerfUserExpiry/off_no_registry-2             	   43104	      6900 ns/op	    1024 B/op	       9 allocs/op
+BenchmarkPerfUserExpiry/users_10/idle_future-2        	    1969	    161117 ns/op	         0 checks/op	         0 restarts/op	   23730 B/op	     208 allocs/op
+BenchmarkPerfUserExpiry/users_10/idle_future-2        	    1812	    158525 ns/op	         0 checks/op	         0 restarts/op	   23730 B/op	     208 allocs/op
+BenchmarkPerfUserExpiry/users_10/idle_future-2        	    1906	    164072 ns/op	         0 checks/op	         0 restarts/op	   23730 B/op	     208 allocs/op
+BenchmarkPerfUserExpiry/users_10/expired_already_applied-2         	    1290	    251087 ns/op	         0 checks/op	         0 restarts/op	   43720 B/op	     440 allocs/op
+BenchmarkPerfUserExpiry/users_10/expired_already_applied-2         	    1285	    228188 ns/op	         0 checks/op	         0 restarts/op	   43727 B/op	     440 allocs/op
+BenchmarkPerfUserExpiry/users_10/expired_already_applied-2         	    1260	    230310 ns/op	         0 checks/op	         0 restarts/op	   43727 B/op	     440 allocs/op
+BenchmarkPerfUserExpiry/users_10/expire_batch-2                    	     729	    436278 ns/op	         1.000 checks/op	         1.000 restarts/op	   51680 B/op	     486 allocs/op
+BenchmarkPerfUserExpiry/users_10/expire_batch-2                    	     690	    434808 ns/op	         1.000 checks/op	         1.000 restarts/op	   51755 B/op	     486 allocs/op
+BenchmarkPerfUserExpiry/users_10/expire_batch-2                    	     673	    429381 ns/op	         1.000 checks/op	         1.000 restarts/op	   51762 B/op	     486 allocs/op
+BenchmarkPerfUserExpiry/users_50/idle_future-2                     	     487	    601610 ns/op	         0 checks/op	         0 restarts/op	  101689 B/op	     810 allocs/op
+BenchmarkPerfUserExpiry/users_50/idle_future-2                     	     547	    554299 ns/op	         0 checks/op	         0 restarts/op	  101690 B/op	     810 allocs/op
+BenchmarkPerfUserExpiry/users_50/idle_future-2                     	     544	    558518 ns/op	         0 checks/op	         0 restarts/op	  101689 B/op	     810 allocs/op
+BenchmarkPerfUserExpiry/users_50/expired_already_applied-2         	     453	    714135 ns/op	         0 checks/op	         0 restarts/op	  121760 B/op	    1042 allocs/op
+BenchmarkPerfUserExpiry/users_50/expired_already_applied-2         	     452	    675007 ns/op	         0 checks/op	         0 restarts/op	  121791 B/op	    1042 allocs/op
+BenchmarkPerfUserExpiry/users_50/expired_already_applied-2         	     345	    812339 ns/op	         0 checks/op	         0 restarts/op	  121723 B/op	    1042 allocs/op
+BenchmarkPerfUserExpiry/users_50/expire_batch-2                    	     336	    929696 ns/op	         1.000 checks/op	         1.000 restarts/op	  147621 B/op	    1088 allocs/op
+BenchmarkPerfUserExpiry/users_50/expire_batch-2                    	     306	    886403 ns/op	         1.000 checks/op	         1.000 restarts/op	  147590 B/op	    1088 allocs/op
+BenchmarkPerfUserExpiry/users_50/expire_batch-2                    	     363	    821156 ns/op	         1.000 checks/op	         1.000 restarts/op	  147615 B/op	    1088 allocs/op
+BenchmarkPerfUserExpiry/users_100/idle_future-2                    	     286	   1078921 ns/op	         0 checks/op	         0 restarts/op	  199413 B/op	    1561 allocs/op
+BenchmarkPerfUserExpiry/users_100/idle_future-2                    	     272	   1106355 ns/op	         0 checks/op	         0 restarts/op	  199413 B/op	    1561 allocs/op
+BenchmarkPerfUserExpiry/users_100/idle_future-2                    	     262	   1161490 ns/op	         0 checks/op	         0 restarts/op	  199413 B/op	    1561 allocs/op
+BenchmarkPerfUserExpiry/users_100/expired_already_applied-2        	     243	   1211783 ns/op	         0 checks/op	         0 restarts/op	  219584 B/op	    1794 allocs/op
+BenchmarkPerfUserExpiry/users_100/expired_already_applied-2        	     228	   1231416 ns/op	         0 checks/op	         0 restarts/op	  219582 B/op	    1794 allocs/op
+BenchmarkPerfUserExpiry/users_100/expired_already_applied-2        	     262	   1135660 ns/op	         0 checks/op	         0 restarts/op	  219582 B/op	    1794 allocs/op
+BenchmarkPerfUserExpiry/users_100/expire_batch-2                   	     223	   1331670 ns/op	         1.000 checks/op	         1.000 restarts/op	  270049 B/op	    1840 allocs/op
+BenchmarkPerfUserExpiry/users_100/expire_batch-2                   	     226	   1349324 ns/op	         1.000 checks/op	         1.000 restarts/op	  270029 B/op	    1840 allocs/op
+BenchmarkPerfUserExpiry/users_100/expire_batch-2                   	     219	   1358935 ns/op	         1.000 checks/op	         1.000 restarts/op	  269967 B/op	    1840 allocs/op
+BenchmarkPerfUserAPI/users_0/status_serial-2                       	    3212	     93417 ns/op	   15258 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_serial-2                       	    3118	     96454 ns/op	   15254 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_serial-2                       	    3637	     88423 ns/op	   15253 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_2-2                   	    3374	     96317 ns/op	         0 HTTP429_%	       100.0 expected_%	   15253 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_2-2                   	    2800	    102869 ns/op	         0 HTTP429_%	       100.0 expected_%	   15255 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_2-2                   	    2722	    103974 ns/op	         0 HTTP429_%	       100.0 expected_%	   15253 B/op	     110 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_4-2                   	   39895	      7348 ns/op	        96.30 HTTP429_%	         3.697 expected_%	    7500 B/op	      44 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_4-2                   	   46084	      7936 ns/op	        95.82 HTTP429_%	         4.181 expected_%	    7539 B/op	      44 allocs/op
+BenchmarkPerfUserAPI/users_0/status_parallel_4-2                   	   39902	      6964 ns/op	        96.20 HTTP429_%	         3.797 expected_%	    7508 B/op	      44 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token-2                  	    8702	     37110 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token-2                  	    8484	     35424 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token-2                  	    8816	     35275 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token_parallel_4-2       	   36552	     10733 ns/op	        72.14 HTTP429_%	        27.86 expected_%	    7902 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token_parallel_4-2       	   23863	     10709 ns/op	        72.62 HTTP429_%	        27.38 expected_%	    7890 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_wrong_token_parallel_4-2       	   28230	     10691 ns/op	        72.63 HTTP429_%	        27.37 expected_%	    7890 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_rate_limit-2                   	    7867	     39546 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_rate_limit-2                   	    5444	     46268 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_0/denied_rate_limit-2                   	    8864	     39689 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_10/status_serial-2                      	    1197	    263353 ns/op	   42317 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_serial-2                      	    1090	    240079 ns/op	   42306 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_serial-2                      	    1191	    232282 ns/op	   42295 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_2-2                  	    1083	    261205 ns/op	         0 HTTP429_%	       100.0 expected_%	   42282 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_2-2                  	    1297	    250348 ns/op	         0 HTTP429_%	       100.0 expected_%	   42333 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_2-2                  	    1294	    250063 ns/op	         0 HTTP429_%	       100.0 expected_%	   42325 B/op	     317 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_4-2                  	   39936	      7331 ns/op	        98.75 HTTP429_%	         1.252 expected_%	    7646 B/op	      45 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_4-2                  	   35103	      8521 ns/op	        98.40 HTTP429_%	         1.595 expected_%	    7766 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_10/status_parallel_4-2                  	   39920	      7521 ns/op	        98.71 HTTP429_%	         1.290 expected_%	    7657 B/op	      45 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token-2                 	    8773	     38442 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token-2                 	    8620	     37248 ns/op	    9650 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token-2                 	    8461	     37783 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token_parallel_4-2      	   30980	     10266 ns/op	        70.56 HTTP429_%	        29.44 expected_%	    7942 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token_parallel_4-2      	   25215	     11201 ns/op	        69.65 HTTP429_%	        30.35 expected_%	    7965 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_wrong_token_parallel_4-2      	   33476	      9692 ns/op	        73.50 HTTP429_%	        26.50 expected_%	    7868 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_rate_limit-2                  	    9091	     35482 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_rate_limit-2                  	    9026	     36148 ns/op	    9650 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_10/denied_rate_limit-2                  	    8053	     36706 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_50/status_serial-2                      	     448	    667737 ns/op	  146168 B/op	    1042 allocs/op
+BenchmarkPerfUserAPI/users_50/status_serial-2                      	     422	    694621 ns/op	  146376 B/op	    1042 allocs/op
+BenchmarkPerfUserAPI/users_50/status_serial-2                      	     380	    760313 ns/op	  146323 B/op	    1042 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_2-2                  	     361	    783788 ns/op	         0 HTTP429_%	       100.0 expected_%	  146104 B/op	    1041 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_2-2                  	     368	    877772 ns/op	         0 HTTP429_%	       100.0 expected_%	  146180 B/op	    1042 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_2-2                  	     451	    716117 ns/op	         0 HTTP429_%	       100.0 expected_%	  145789 B/op	    1041 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_4-2                  	   44223	      7228 ns/op	        99.44 HTTP429_%	         0.5608 expected_%	    7988 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_4-2                  	   34963	      7233 ns/op	        99.46 HTTP429_%	         0.5377 expected_%	    7956 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_50/status_parallel_4-2                  	   38364	      6585 ns/op	        99.52 HTTP429_%	         0.4822 expected_%	    7881 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token-2                 	    9302	     38205 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token-2                 	    8858	     36487 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token-2                 	    7982	     37227 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token_parallel_4-2      	   25204	     11179 ns/op	        68.74 HTTP429_%	        31.26 expected_%	    7988 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token_parallel_4-2      	   27471	      9160 ns/op	        76.92 HTTP429_%	        23.08 expected_%	    7782 B/op	      45 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_wrong_token_parallel_4-2      	   28984	      8890 ns/op	        77.78 HTTP429_%	        22.22 expected_%	    7760 B/op	      45 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_rate_limit-2                  	    9613	     37092 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_rate_limit-2                  	    8690	     38072 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_50/denied_rate_limit-2                  	    6829	     38837 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_100/status_serial-2                     	     234	   1351835 ns/op	  279347 B/op	    1945 allocs/op
+BenchmarkPerfUserAPI/users_100/status_serial-2                     	     201	   1358191 ns/op	  279933 B/op	    1945 allocs/op
+BenchmarkPerfUserAPI/users_100/status_serial-2                     	     240	   1304656 ns/op	  278962 B/op	    1944 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_2-2                 	     243	   1337213 ns/op	         0 HTTP429_%	       100.0 expected_%	  279472 B/op	    1945 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_2-2                 	     242	   1337620 ns/op	         0 HTTP429_%	       100.0 expected_%	  278940 B/op	    1945 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_2-2                 	     223	   1453562 ns/op	         0 HTTP429_%	       100.0 expected_%	  280102 B/op	    1945 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_4-2                 	   36418	      7122 ns/op	        99.69 HTTP429_%	         0.3130 expected_%	    8068 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_4-2                 	   37176	      7039 ns/op	        99.72 HTTP429_%	         0.2824 expected_%	    7980 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_100/status_parallel_4-2                 	   37238	      8062 ns/op	        99.64 HTTP429_%	         0.3572 expected_%	    8191 B/op	      48 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token-2                	    8268	     35740 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token-2                	    9266	     35921 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token-2                	    7195	     36278 ns/op	    9651 B/op	      58 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token_parallel_4-2     	   32043	      8786 ns/op	        75.70 HTTP429_%	        24.30 expected_%	    7813 B/op	      45 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token_parallel_4-2     	   28873	     10293 ns/op	        73.02 HTTP429_%	        26.98 expected_%	    7880 B/op	      46 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_wrong_token_parallel_4-2     	   23979	     11028 ns/op	        67.57 HTTP429_%	        32.43 expected_%	    8017 B/op	      47 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_rate_limit-2                 	    8438	     38665 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_rate_limit-2                 	    8932	     36857 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserAPI/users_100/denied_rate_limit-2                 	    7837	     37620 ns/op	    9651 B/op	      57 allocs/op
+BenchmarkPerfUserSubscription/users_0/missing_token-2              	   19063	     15752 ns/op	    7362 B/op	      33 allocs/op
+BenchmarkPerfUserSubscription/users_0/missing_token-2              	   18746	     15620 ns/op	    7362 B/op	      33 allocs/op
+BenchmarkPerfUserSubscription/users_0/missing_token-2              	   20362	     15237 ns/op	    7362 B/op	      33 allocs/op
+BenchmarkPerfUserSubscription/users_10/v2ray_hit-2                 	    1656	    172949 ns/op	   37226 B/op	     309 allocs/op
+BenchmarkPerfUserSubscription/users_10/v2ray_hit-2                 	    1670	    181210 ns/op	   37225 B/op	     309 allocs/op
+BenchmarkPerfUserSubscription/users_10/v2ray_hit-2                 	    1638	    173157 ns/op	   37224 B/op	     309 allocs/op
+BenchmarkPerfUserSubscription/users_10/clash_hit-2                 	    1596	    182745 ns/op	   53824 B/op	     335 allocs/op
+BenchmarkPerfUserSubscription/users_10/clash_hit-2                 	    1680	    187312 ns/op	   53825 B/op	     335 allocs/op
+BenchmarkPerfUserSubscription/users_10/clash_hit-2                 	    1344	    253702 ns/op	   53824 B/op	     335 allocs/op
+BenchmarkPerfUserSubscription/users_10/missing_token-2             	    1801	    152784 ns/op	   27745 B/op	     206 allocs/op
+BenchmarkPerfUserSubscription/users_10/missing_token-2             	    1983	    147673 ns/op	   27744 B/op	     206 allocs/op
+BenchmarkPerfUserSubscription/users_10/missing_token-2             	    2170	    160115 ns/op	   27744 B/op	     206 allocs/op
+BenchmarkPerfUserSubscription/users_50/v2ray_hit-2                 	     502	    588768 ns/op	  115227 B/op	     911 allocs/op
+BenchmarkPerfUserSubscription/users_50/v2ray_hit-2                 	     511	    577853 ns/op	  115219 B/op	     911 allocs/op
+BenchmarkPerfUserSubscription/users_50/v2ray_hit-2                 	     520	    593096 ns/op	  115219 B/op	     911 allocs/op
+BenchmarkPerfUserSubscription/users_50/clash_hit-2                 	     469	    593445 ns/op	  131821 B/op	     937 allocs/op
+BenchmarkPerfUserSubscription/users_50/clash_hit-2                 	     513	    634736 ns/op	  131802 B/op	     937 allocs/op
+BenchmarkPerfUserSubscription/users_50/clash_hit-2                 	     440	    653848 ns/op	  131814 B/op	     937 allocs/op
+BenchmarkPerfUserSubscription/users_50/missing_token-2             	     482	    552951 ns/op	  105721 B/op	     808 allocs/op
+BenchmarkPerfUserSubscription/users_50/missing_token-2             	     534	    544135 ns/op	  105724 B/op	     808 allocs/op
+BenchmarkPerfUserSubscription/users_50/missing_token-2             	     554	    552782 ns/op	  105724 B/op	     808 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit-2                	     230	   1271674 ns/op	  212983 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit-2                	     244	   1184466 ns/op	  212972 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/v2ray_hit-2                	     247	   1168068 ns/op	  212997 B/op	    1662 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit-2                	     248	   1153304 ns/op	  229587 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit-2                	     279	   1087938 ns/op	  229568 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/clash_hit-2                	     272	   1081254 ns/op	  229563 B/op	    1688 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token-2            	     295	   1026524 ns/op	  203471 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token-2            	     291	   1019440 ns/op	  203467 B/op	    1559 allocs/op
+BenchmarkPerfUserSubscription/users_100/missing_token-2            	     288	   1024127 ns/op	  203470 B/op	    1559 allocs/op
+PASS
+ok  	github.com/zerys/dun-helper	59.351s

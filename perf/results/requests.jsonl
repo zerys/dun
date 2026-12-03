@@ -1,0 +1,1 @@
+{"case": "helper-100-soak", "counts": {"bad-json-400": 183, "bad-json-429": 66065, "default-sub-200": 66253, "managed-v2ray-200": 66251, "managed-yaml-200": 66251, "missing-sub-404": 66253, "no-token-401": 66249, "no-token-429": 1, "over-limit-413": 226, "over-limit-429": 66023, "status-200": 201, "status-429": 66053}, "seconds": 600.022, "workers": 16}
