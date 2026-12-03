@@ -90,7 +90,11 @@ jobs:
 
           dun-helper 现从 zerys/dun-helper 发布。已安装过渡版 v1.1.5-podman.8 的用户可通过 dun upgrade 更新。上游 1.1.6 的 Reality 订阅地址变更提示及证书 DNS 委派诊断已合入。
 
-          下载资产 install.sh 支持新机安装。Linux amd64、systemd 上的官方原版 dun 1.1.5 和 1.1.6 可用 install.sh --migrate 指定此标签迁移，保留原有节点、证书、订阅和 sing-box 配置。迁移会验证下载、备份原版并核对服务。dun update 仍用于更新 sing-box。
+          Alpine OpenRC 支持原版迁移、增强版升级和安全回滚，也可使用多用户管理、有效期、独立订阅、远程 HTTPS API 和 Cloudflare NAT 回源。CI 在 Debian 和 Alpine 上运行测试，并在实际 OpenRC 服务中验证迁移、升级、回滚、到期撤销和本地 HTTPS / WebSocket。
+
+          下载资产 install.sh 支持新机安装。Linux amd64 上通过 systemd 或 OpenRC 运行的官方原版 dun 1.1.5 和 1.1.6 可用 install.sh --migrate 指定此标签迁移，保留原有节点、证书、订阅和 sing-box 配置。迁移会验证下载、备份原版并核对服务。dun update 仍用于更新 sing-box。
+
+          GitHub Actions 定时检查 byJoey/dun 的正式发布，快进 main，并在需要时向 helper 创建集成 PR。同步工作流回填测试结论，合并及发布由维护者手动执行。
 
           [定制版升级与回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
 
@@ -98,7 +102,7 @@ jobs:
 
           [多用户管理、HTTPS API 与升级回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/users.md)
 
-          使用 \`dun nat-origin status\` 检查已保存的 Cloudflare 凭据，再用 \`dun nat-origin setup --gateway <实际观测的 TCP 对端 IP>\` 为现有 WS 节点自动配置证书、systemd 和主机级 Cloudflare 规则。提供密钥轮换和回滚命令。
+          使用 \`dun nat-origin status\` 检查已保存的 Cloudflare 凭据，再用 \`dun nat-origin setup --gateway <实际观测的 TCP 对端 IP>\` 为现有 WS 节点自动配置证书、服务和主机级 Cloudflare 规则。提供密钥轮换和回滚命令。
 
           运行 \`dun\`，在主菜单选择 22. Cloudflare NAT 回源管理，可启用、查看健康、轮换密钥或停用回滚。已有的 CLI 命令继续适用于脚本。已启用的 .3 部署更新二进制并重启 dun.service 后，可沿用原有证书、密钥和 Cloudflare 规则。
 

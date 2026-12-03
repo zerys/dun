@@ -2,7 +2,7 @@ name: dun-helper CI
 
 on:
   push:
-    branches: [helper, dev/openrc-upstream-sync]
+    branches: [helper]
   pull_request:
     branches: [main, helper]
   workflow_call:
@@ -84,8 +84,7 @@ jobs:
     if: >-
       github.repository == 'zerys/dun-helper' &&
       (inputs.revision != '' || (github.event_name == 'push' &&
-      (github.ref == 'refs/heads/helper' || github.ref == 'refs/heads/dev/openrc-upstream-sync' ||
-      startsWith(github.ref, 'refs/tags/v'))))
+      (github.ref == 'refs/heads/helper' || startsWith(github.ref, 'refs/tags/v'))))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
