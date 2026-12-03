@@ -96,6 +96,23 @@ func TestLatestUpgradeUsesOnlyBridgeWithoutStableHelper(t *testing.T) {
 	}
 }
 
+func TestLatestUpgradePromotesHelper4Candidate(t *testing.T) {
+	const armAsset = "dun-linux-arm64"
+	candidate := fixtureUpgradeRelease("v1.1.6-helper.4-rc.1", armAsset)
+	stable := fixtureUpgradeRelease("v1.1.6-helper.4", armAsset)
+	older := fixtureUpgradeRelease("v1.1.6-helper.3", armAsset)
+	current := mustUpgradeVersion(t, candidate.TagName)
+	client := &http.Client{Transport: upgradeTestTransport(func(req *http.Request) *http.Response {
+		return upgradeFixtureJSON(t, []githubUpgradeRelease{candidate, older, stable})
+	})}
+	for _, arch := range []string{"amd64", "arm64"} {
+		latest, err := fetchUpgradeReleaseWithClient(client, nil, arch)
+		if err != nil || latest.Version.tag() != stable.TagName || latest.Version.compare(current) <= 0 || latest.Prerelease || latest.binary.Name != "dun-linux-"+arch {
+			t.Fatalf("%s did not select the stable successor of %s: %+v, %v", arch, candidate.TagName, latest, err)
+		}
+	}
+}
+
 func TestUpgradeReleaseSelectsMatchingArchitecture(t *testing.T) {
 	const armAsset = "dun-linux-arm64"
 	bridge := fixtureUpgradeRelease(upgradeBridgeTag)

@@ -195,6 +195,37 @@ jobs:
           [性能报告与实测数据](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/perf/optimization-report.md) · [升级、验收及回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md#性能优化候选版验收)
           EOF
           fi
+          if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.4 ]]; then
+            cat > release-notes.md <<EOF
+          dun-helper v1.1.6-helper.4 基于生产验收通过的 v1.1.6-helper.4-rc.1（\`ef2afa6\`）。本次交付 Linux amd64 和 arm64 静态二进制，使用 Go ${RELEASE_GO_VERSION} 构建，并提供安装器、兼容性清单和 SHA256 校验值。
+
+          订阅请求复用已校验的用户数据，并继续核对磁盘文件、待恢复事务和到期时间。独立 HTTPS API 停用时释放管理端口。到期维护已确认 sing-box 加载配置时，后续操作复用这次重启结果。
+
+          ## 受控性能测试
+
+          | 指标 | 优化前 | 优化后 |
+          | --- | ---: | ---: |
+          | 纯订阅吞吐 | 659 次/秒 | 6,678 次/秒 |
+          | 纯订阅 P99 | 52.43 ms | 6.55 ms |
+          | 混合负载 dun 单核 CPU | 82.30% | 46.68% |
+          | 混合负载订阅 P99 | 19.92 ms | 6.03 ms |
+          | Clash 订阅单次分配 | 224.1 KiB | 32.4 KiB |
+
+          100 用户回环混合负载在 128 MiB RAM、128 MiB Swap 和 1 GiB 磁盘的隔离环境下完成 10 分钟测试，无 OOM。以上指标来自同环境的受控基准。[审计报告和复跑方法](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/perf/optimization-report.md)
+
+          ## 生产验收
+
+          - Netcup Debian 13.8（amd64）通过 helper.2 → helper.3 → 候选版升级、回滚至 helper.3 及再次升级。用户创建、禁用、删除、独立订阅和现有节点、配置、服务及数据均正常。
+          - Podman NAT Debian 13.7（amd64，128 MiB RAM）通过 helper.2 直升候选版。NAT 配置完整保留，TLS、Cloudflare 规则、WebSocket 101、默认用户 Reality/CF WS 实际流量及原有独立用户节点和订阅均正常。数据检查通过，未发现额外 sing-box 重启或新增服务错误日志。
+          - 生产订阅缓存专项自动化测试已跳过。独立 HTTPS API 的生产专项测试和 ARM64 真机验收尚未完成。相关本地回归和 CI 已通过。
+
+          ## 升级与维护
+
+          现有增强版及候选版用户可运行 \`dun upgrade latest\`，随后执行 \`dun version\` 和 \`dun upgrade verify-data\`，再检查两个服务、现有节点及订阅。[安装、升级验收及安全回滚](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/docs/upgrade.md)
+
+          本版进入稳定维护，后续重点为上游同步与兼容、安全修复、现有缺陷修复、性能回归检测和发布质量。
+          EOF
+          fi
           if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.2 ]]; then
             cat >> release-notes.md <<'EOF'
 

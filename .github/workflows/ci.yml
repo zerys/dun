@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v6
         with:
-          go-version-file: go.mod
+          go-version: '1.26.11'
       - name: Build integration fixtures and verify downloads
         shell: bash
         run: |
@@ -125,8 +125,23 @@ jobs:
           mkdir -p "$fixtures"
           test "$(go env GOARCH)" = "$ARCH"
           CGO_ENABLED=0 go test -c -o "$fixtures/dun.test" .
-          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.3-rc.1' -o "$fixtures/candidate-dun" .
-          CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.3' -o "$fixtures/successor-dun" .
+          successor=1.1.6-helper.3
+          if [[ "$GITHUB_REF_NAME" == v1.1.6-helper.4 ]]; then
+            successor=1.1.6-helper.4
+            case "$ARCH" in
+              amd64) candidate_sha=a319b762db3eb033b65ad60e9b45bd36591abcd0b0bdf294da150b1c17bd72f5 ;;
+              arm64) candidate_sha=ac64ef6f4a03708eabfeffd8cd92231f83dcab2a3fd67bc4a5bc4322a0db842a ;;
+              *) exit 1 ;;
+            esac
+            curl --fail --location --silent --show-error --retry 3 --max-time 120 \
+              -o "$fixtures/candidate-dun" "https://github.com/zerys/dun-helper/releases/download/v1.1.6-helper.4-rc.1/dun-linux-$ARCH"
+            printf '%s  %s\n' "$candidate_sha" "$fixtures/candidate-dun" | sha256sum --strict --check
+            chmod +x "$fixtures/candidate-dun"
+            test "$("$fixtures/candidate-dun" version)" = 'dun-helper 1.1.6-helper.4-rc.1'
+          else
+            CGO_ENABLED=0 go build -trimpath -ldflags '-X main.version=1.1.6-helper.3-rc.1' -o "$fixtures/candidate-dun" .
+          fi
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$successor" -o "$fixtures/successor-dun" .
           cd "$fixtures"
           curl --fail --location --silent --show-error --retry 3 --max-time 120 \
             -o original-dun "https://github.com/byJoey/dun/releases/download/$UPSTREAM_TAG/dun-linux-$ARCH"

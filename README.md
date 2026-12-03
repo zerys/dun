@@ -12,13 +12,13 @@ dun-helper 是 byJoey/dun 的增强版，面向 Linux VPS，包括 Debian KVM、
 
 ## 安装和迁移
 
-正式版 `v1.1.6-helper.3` 提供 Linux amd64 和 arm64 二进制。尚未安装 dun 的服务器可使用 GitHub **Latest** 的安装器。以 root 身份在交互式终端运行。Alpine 可用默认 Shell 下载安装脚本。[Alpine 安装命令](docs/upgrade.md#alpine-openrc)
+正式版 `v1.1.6-helper.4` 提供 Linux amd64 和 arm64 二进制。尚未安装 dun 的服务器可使用 GitHub **Latest** 的安装器。以 root 身份在交互式终端运行。Alpine 可用默认 Shell 下载安装脚本。[正式发布页](https://github.com/zerys/dun-helper/releases/tag/v1.1.6-helper.4) · [Alpine 安装命令](docs/upgrade.md#alpine-openrc)
 
 ```bash
 bash <(curl -fsSL https://github.com/zerys/dun-helper/releases/latest/download/install.sh)
 ```
 
-运行 `v1.1.6-helper.2-rc.1` 的 amd64 systemd 或 OpenRC 系统，以及运行桥接版 `.8` 或 `v1.1.6-helper.1-rc.1` 的 amd64 systemd 系统，可以检查并升级正式版。
+已运行 `v1.1.6-helper.4-rc.1` 或其他兼容增强版的系统，可以检查并升级到正式版。更早的候选版或桥接版按升级指南选择路径。[升级条件](docs/upgrade.md#候选版与正式版)
 
 ```bash
 dun upgrade check
@@ -27,7 +27,7 @@ dun upgrade latest
 
 已有官方原版 `1.1.5` 或 `1.1.6` 的系统使用安装器的 `--migrate`，沿用现有节点和订阅。旧 Podman 版本先安装桥接版 `.8`。旧候选版 `v1.1.6-helper.1-rc.1` 的内置升级仅支持 systemd，运行它的 Alpine 使用引导升级。[原版迁移](docs/upgrade.md#从上游原版迁移) · [Podman 仓库迁移](docs/upgrade.md#从-podman-版本迁移) · [Alpine 引导升级](docs/upgrade.md#alpine-openrc)
 
-安装器和自升级自动选择本机架构。`v1.1.6-helper.4-rc.1` 是性能优化候选版，试用时明确指定标签。[性能优化报告](perf/optimization-report.md) · [候选版验收](docs/upgrade.md#性能优化候选版验收)
+安装器和自升级自动选择本机架构。`v1.1.6-helper.4` 改善受管用户订阅性能，减少重复的 sing-box 重启，并在停用独立 HTTPS API 后释放监听端口。性能优化候选版已在 Netcup Debian 和 Podman NAT 两台 amd64 生产 VPS 验收通过。生产验收跳过了订阅缓存专项自动化，独立 HTTPS API 的生产专项及本版 ARM64 真机验收仍待完成。对应的本地测试和 CI 已通过。项目进入稳定维护阶段，继续处理安全和稳定性问题。[性能优化报告](perf/optimization-report.md) · [生产验收](docs/upgrade.md#性能优化生产验收)
 
 [发行列表](https://github.com/zerys/dun-helper/releases) · [版本选择与回滚](docs/upgrade.md) · [NAT 部署](docs/podman-nat.md) · [用户管理和 HTTPS API](docs/users.md)
 
