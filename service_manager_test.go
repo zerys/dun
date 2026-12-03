@@ -26,7 +26,7 @@ func TestOpenRCServicePIDConfirmsSupervisorAndChild(t *testing.T) {
 	writeFixture(childPID, "28\n", 0600)
 	writeFixture(supervisor, "supervisor", 0700)
 	children := filepath.Join(proc, "24", "task", "24", "children")
-	writeFixture(children, "28 ", 0400)
+	writeFixture(children, "28 ", 0600)
 	if err := os.Symlink(supervisor, filepath.Join(proc, "24", "exe")); err != nil {
 		t.Fatal(err)
 	}

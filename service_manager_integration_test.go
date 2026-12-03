@@ -60,6 +60,16 @@ func TestOpenRCIntegration(t *testing.T) {
 	}
 	writeFixture(selfPath, readFixture(upstream), 0755)
 	writeFixture(sbBin, readFixture(singbox), 0755)
+	staging, err := os.MkdirTemp(filepath.Dir(selfPath), ".dun-openrc-fixture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(staging) })
+	for i, source := range []*string{&candidate, &successor} {
+		verified := filepath.Join(staging, "dun-"+strconv.Itoa(i))
+		writeFixture(verified, readFixture(*source), 0700)
+		*source = verified
+	}
 	st := &State{WS: &WS{Host: "ws.example.test", Port: userTestPort(t), Inner: userTestPort(t), UUID: newUUID(), Path: "/openrc-test"}, CFIP: CFIPOpt{NoDomains: true, NoWetest: true}, Token: randHex(16), Disguise: Disguise{Seed: 1}}
 	st.WS.PubPort = st.WS.Port
 	state, err := json.MarshalIndent(st, "", "  ")
